@@ -1,10 +1,21 @@
 import { useState } from 'react';
+import AssignedProjects from './pages/AssignedProjects';
 import MentorDashboard from './pages/MentorDashboard';
 import MentorRegistration from './pages/MentorRegistration';
 import './App.css';
 
 function App() {
   const [activePage, setActivePage] = useState('dashboard');
+
+  const renderPage = () => {
+    if (activePage === 'assigned-projects') {
+      return <AssignedProjects />;
+    }
+    if (activePage === 'registration') {
+      return <MentorRegistration />;
+    }
+    return <MentorDashboard />;
+  };
 
   return (
     <div className="app-shell">
@@ -25,6 +36,16 @@ function App() {
             <button
               type="button"
               className={`app-switcher-btn${
+                activePage === 'assigned-projects' ? ' app-switcher-btn--active' : ''
+              }`}
+              onClick={() => setActivePage('assigned-projects')}
+              aria-current={activePage === 'assigned-projects' ? 'page' : undefined}
+            >
+              Assigned Projects
+            </button>
+            <button
+              type="button"
+              className={`app-switcher-btn${
                 activePage === 'registration' ? ' app-switcher-btn--active' : ''
               }`}
               onClick={() => setActivePage('registration')}
@@ -36,7 +57,7 @@ function App() {
         </div>
       </nav>
 
-      {activePage === 'dashboard' ? <MentorDashboard /> : <MentorRegistration />}
+      {renderPage()}
     </div>
   );
 }
