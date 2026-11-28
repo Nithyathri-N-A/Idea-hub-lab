@@ -1,49 +1,80 @@
-.app-container {
+.app-shell {
   min-height: 100vh;
+}
+
+.app-switcher {
+  background: #ffffff;
+  border-bottom: 1px solid #d7ebf5;
+  position: relative;
+  z-index: 20;
+}
+
+.app-switcher-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0.65rem 1.25rem;
   display: flex;
   align-items: center;
-  justify-content: center;
-  padding: 2rem;
+  justify-content: space-between;
+  gap: 0.85rem;
+  flex-wrap: wrap;
 }
 
-.hero-card {
-  width: 100%;
-  max-width: 560px;
-  padding: 2.5rem;
-  border-radius: 16px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
-  text-align: center;
-}
-
-.badge {
-  display: inline-block;
-  padding: 0.35rem 0.85rem;
-  border-radius: 9999px;
-  background: #eef2ff;
-  color: #4f46e5;
-  font-size: 0.8rem;
-  font-weight: 600;
-  margin-bottom: 1rem;
-}
-
-.hero-card h1 {
-  font-size: 2rem;
+.app-switcher-label {
+  font-size: 0.85rem;
   font-weight: 700;
-  color: #0f172a;
-  margin-bottom: 0.5rem;
+  color: #0b2545;
+  letter-spacing: 0.01em;
 }
 
-.subtitle {
-  font-size: 1.05rem;
-  font-weight: 500;
-  color: #475569;
-  margin-bottom: 1rem;
+.app-switcher-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
 }
 
-.description {
-  font-size: 0.95rem;
-  color: #64748b;
-  line-height: 1.5;
+.app-switcher-btn {
+  padding: 0.45rem 1rem;
+  border-radius: 9999px;
+  border: 1.5px solid #d7ebf5;
+  background: #f2f9fd;
+  color: #0b2545;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease;
+}
+
+.app-switcher-btn:hover {
+  border-color: #00B4D8;
+  background: rgba(0, 180, 216, 0.1);
+}
+
+.app-switcher-btn:focus-visible {
+  outline: none;
+  border-color: #00B4D8;
+  box-shadow: 0 0 0 3px rgba(0, 180, 216, 0.24);
+}
+
+.app-switcher-btn--active {
+  background: #00B4D8;
+  border-color: #00B4D8;
+  color: #ffffff;
+}
+
+.app-switcher-btn--active:hover {
+  background: #00B4D8;
+  border-color: #00B4D8;
+  color: #ffffff;
+}
+
+@media (max-width: 600px) {
+  .app-switcher-inner {
+    justify-content: center;
+  }
 }
