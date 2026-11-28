@@ -1,12 +1,90 @@
+
 #root {
   min-height: 100vh;
 }
 
 .dashboard-layout {
   min-height: 100vh;
+}
+
+.app-shell {
+  min-height: 100vh;
+}
+
+/* Mentor module navigation */
+
+.app-switcher {
+  background: #ffffff;
+  border-bottom: 1px solid #d7ebf5;
+  position: relative;
+  z-index: 20;
+}
+
+.app-switcher-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0.65rem 1.25rem;
   display: flex;
+  justify-content: space-between;
+  gap: 0.85rem;
+  flex-wrap: wrap;
   background: #f8fafc;
 }
+
+.app-switcher-label {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #0b2545;
+  letter-spacing: 0.01em;
+}
+
+.app-switcher-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.app-switcher-btn {
+  padding: 0.45rem 1rem;
+  border-radius: 9999px;
+  border: 1.5px solid #d7ebf5;
+  background: #f2f9fd;
+  color: #0b2545;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease;
+}
+
+.app-switcher-btn:hover {
+  border-color: #00B4D8;
+  background: rgba(0, 180, 216, 0.1);
+}
+
+.app-switcher-btn:focus-visible {
+  outline: none;
+  border-color: #00B4D8;
+  box-shadow: 0 0 0 3px rgba(0, 180, 216, 0.24);
+}
+
+.app-switcher-btn--active {
+  background: #00B4D8;
+  border-color: #00B4D8;
+  color: #ffffff;
+}
+
+.app-switcher-btn--active:hover {
+  background: #00B4D8;
+  border-color: #00B4D8;
+  color: #ffffff;
+}
+
+/* Student profile layout */
 
 .dashboard-main {
   flex: 1;
@@ -153,6 +231,8 @@
   font-size: 0.8rem;
 }
 
+/* Edit profile form */
+
 .edit-profile-card {
   margin-top: 1.25rem;
 }
@@ -251,6 +331,8 @@
   background: #f1f5f9;
 }
 
+/* Notifications and placeholder pages */
+
 .dashboard-notice {
   display: flex;
   justify-content: space-between;
@@ -292,6 +374,8 @@
   color: #64748b;
   line-height: 1.6;
 }
+
+/* Responsive layout */
 
 @media (max-width: 960px) {
   .dashboard-main {
@@ -339,5 +423,11 @@
 
   .edit-form-actions button {
     width: 100%;
+  }
+}
+
+@media (max-width: 600px) {
+  .app-switcher-inner {
+    justify-content: center;
   }
 }
