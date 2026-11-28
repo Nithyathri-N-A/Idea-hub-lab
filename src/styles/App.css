@@ -73,6 +73,36 @@
   color: #ffffff;
 }
 
+.app-user-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.app-user-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.app-logout-btn {
+  padding: 0.42rem 0.9rem;
+  border-radius: var(--radius-full);
+  border: 1.5px solid #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.app-logout-btn:hover {
+  background: #fee2e2;
+  border-color: #f87171;
+}
+
 @media (max-width: 600px) {
   .app-switcher-inner {
     justify-content: center;

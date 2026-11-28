@@ -7,8 +7,8 @@ import {
   QUALIFICATION_OPTIONS,
   validateField,
   validateForm,
-} from '../utils/mentorValidation';
-import './MentorRegistration.css';
+} from '../../utils/mentorValidation';
+import '../../styles/pages/MentorRegistration.css';
 
 const FIELD_ORDER = Object.keys(INITIAL_FORM_DATA);
 

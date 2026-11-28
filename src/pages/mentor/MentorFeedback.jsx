@@ -3,8 +3,8 @@ import {
   FEEDBACK_CATEGORIES,
   FEEDBACK_PROJECTS,
   INITIAL_PREVIOUS_FEEDBACK,
-} from '../data/mentorFeedbackData';
-import './MentorFeedback.css';
+} from '../../data/mentorFeedbackData';
+import '../../styles/pages/MentorFeedback.css';
 
 const INITIAL_FORM = {
   projectId: '',

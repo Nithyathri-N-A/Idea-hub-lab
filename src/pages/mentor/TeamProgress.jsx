@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import {
   TEAM_PROGRESS_LIST,
   TEAM_STATUS_FILTERS,
-} from '../data/teamProgressData';
-import './TeamProgress.css';
+} from '../../data/teamProgressData';
+import '../../styles/pages/TeamProgress.css';
 
 function getStatusBadgeClass(status) {
   switch (status) {

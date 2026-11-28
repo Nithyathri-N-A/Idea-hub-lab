@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import {
   ASSIGNED_PROJECTS_LIST,
   PROJECT_STATUS_OPTIONS,
-} from '../data/assignedProjectsData';
-import './AssignedProjects.css';
+} from '../../data/assignedProjectsData';
+import '../../styles/pages/AssignedProjects.css';
 
 const DOMAIN_OPTIONS = Array.from(
   new Set(ASSIGNED_PROJECTS_LIST.map((project) => project.domain))

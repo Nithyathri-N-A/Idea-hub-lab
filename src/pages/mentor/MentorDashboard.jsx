@@ -4,8 +4,8 @@ import {
   INITIAL_FEEDBACK_ITEMS,
   RECENT_ACTIVITY,
   SIDEBAR_ITEMS,
-} from '../data/mentorDashboardData';
-import './MentorDashboard.css';
+} from '../../data/mentorDashboardData';
+import '../../styles/pages/MentorDashboard.css';
 
 function NavIcon({ id }) {
   switch (id) {

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { CONTACT_TEAMS_LIST } from '../data/contactTeamsData';
-import './ContactTeams.css';
+import { CONTACT_TEAMS_LIST } from '../../data/contactTeamsData';
+import '../../styles/pages/ContactTeams.css';
 
 function getStatusBadgeClass(status) {
   if (status === 'Completed') {
