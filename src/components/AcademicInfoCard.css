@@ -41,3 +41,41 @@
     grid-template-columns: 1fr;
   }
 }
+.academic-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.academic-item {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.academic-label {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.academic-label span:last-child {
+  min-width: 0;
+}
+
+.academic-value {
+  min-width: 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+@media (max-width: 640px) {
+  .academic-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -209,3 +209,36 @@
     width: 100%;
   }
 }
+.profile-header-body {
+  min-width: 0;
+}
+
+.profile-identity-block {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.profile-name-block {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.profile-student-name {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.profile-student-id {
+  max-width: 100%;
+  flex-wrap: wrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.profile-student-meta {
+  max-width: 100%;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
