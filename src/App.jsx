@@ -1,100 +1,83 @@
+
 import { useState } from 'react';
+
 import AssignedProjects from './pages/AssignedProjects';
 import ContactTeams from './pages/ContactTeams';
 import MentorDashboard from './pages/MentorDashboard';
 import MentorFeedback from './pages/MentorFeedback';
 import MentorRegistration from './pages/MentorRegistration';
 import TeamProgress from './pages/TeamProgress';
+import StudentProfile from './pages/StudentProfile.jsx';
+
 import './App.css';
 
 function App() {
   const [activePage, setActivePage] = useState('dashboard');
 
   const renderPage = () => {
+    if (activePage === 'student-profile') {
+      return <StudentProfile />;
+    }
+
     if (activePage === 'assigned-projects') {
       return <AssignedProjects />;
     }
+
     if (activePage === 'team-progress') {
       return <TeamProgress />;
     }
+
     if (activePage === 'feedback') {
       return <MentorFeedback />;
     }
+
     if (activePage === 'contact-teams') {
       return <ContactTeams />;
     }
+
     if (activePage === 'registration') {
       return <MentorRegistration />;
     }
+
     return <MentorDashboard />;
   };
 
+  const navigationItems = [
+    { id: 'dashboard', label: 'Mentor Dashboard' },
+    { id: 'assigned-projects', label: 'Assigned Projects' },
+    { id: 'team-progress', label: 'Team Progress' },
+    { id: 'feedback', label: 'Feedback' },
+    { id: 'contact-teams', label: 'Contact Teams' },
+    { id: 'registration', label: 'Mentor Registration' },
+    { id: 'student-profile', label: 'Student Profile' },
+  ];
+
   return (
     <div className="app-shell">
-      <nav className="app-switcher" aria-label="Mentor module pages">
+      <nav className="app-switcher" aria-label="Application pages">
         <div className="app-switcher-inner">
-          <span className="app-switcher-label">Idea Lab Hub • Mentor Module</span>
+          <span className="app-switcher-label">
+            Idea Lab Hub
+          </span>
+
           <div className="app-switcher-actions">
-            <button
-              type="button"
-              className={`app-switcher-btn${
-                activePage === 'dashboard' ? ' app-switcher-btn--active' : ''
-              }`}
-              onClick={() => setActivePage('dashboard')}
-              aria-current={activePage === 'dashboard' ? 'page' : undefined}
-            >
-              Mentor Dashboard
-            </button>
-            <button
-              type="button"
-              className={`app-switcher-btn${
-                activePage === 'assigned-projects' ? ' app-switcher-btn--active' : ''
-              }`}
-              onClick={() => setActivePage('assigned-projects')}
-              aria-current={activePage === 'assigned-projects' ? 'page' : undefined}
-            >
-              Assigned Projects
-            </button>
-            <button
-              type="button"
-              className={`app-switcher-btn${
-                activePage === 'team-progress' ? ' app-switcher-btn--active' : ''
-              }`}
-              onClick={() => setActivePage('team-progress')}
-              aria-current={activePage === 'team-progress' ? 'page' : undefined}
-            >
-              Team Progress
-            </button>
-            <button
-              type="button"
-              className={`app-switcher-btn${
-                activePage === 'feedback' ? ' app-switcher-btn--active' : ''
-              }`}
-              onClick={() => setActivePage('feedback')}
-              aria-current={activePage === 'feedback' ? 'page' : undefined}
-            >
-              Feedback
-            </button>
-            <button
-              type="button"
-              className={`app-switcher-btn${
-                activePage === 'contact-teams' ? ' app-switcher-btn--active' : ''
-              }`}
-              onClick={() => setActivePage('contact-teams')}
-              aria-current={activePage === 'contact-teams' ? 'page' : undefined}
-            >
-              Contact Teams
-            </button>
-            <button
-              type="button"
-              className={`app-switcher-btn${
-                activePage === 'registration' ? ' app-switcher-btn--active' : ''
-              }`}
-              onClick={() => setActivePage('registration')}
-              aria-current={activePage === 'registration' ? 'page' : undefined}
-            >
-              Mentor Registration
-            </button>
+            {navigationItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`app-switcher-btn${
+                  activePage === item.id
+                    ? ' app-switcher-btn--active'
+                    : ''
+                }`}
+                onClick={() => setActivePage(item.id)}
+                aria-current={
+                  activePage === item.id ? 'page' : undefined
+                }
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
         </div>
       </nav>
