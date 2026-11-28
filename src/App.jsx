@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import AssignedProjects from './pages/AssignedProjects';
 import MentorDashboard from './pages/MentorDashboard';
+import MentorFeedback from './pages/MentorFeedback';
 import MentorRegistration from './pages/MentorRegistration';
 import TeamProgress from './pages/TeamProgress';
 import './App.css';
@@ -14,6 +15,9 @@ function App() {
     }
     if (activePage === 'team-progress') {
       return <TeamProgress />;
+    }
+    if (activePage === 'feedback') {
+      return <MentorFeedback />;
     }
     if (activePage === 'registration') {
       return <MentorRegistration />;
@@ -56,6 +60,16 @@ function App() {
               aria-current={activePage === 'team-progress' ? 'page' : undefined}
             >
               Team Progress
+            </button>
+            <button
+              type="button"
+              className={`app-switcher-btn${
+                activePage === 'feedback' ? ' app-switcher-btn--active' : ''
+              }`}
+              onClick={() => setActivePage('feedback')}
+              aria-current={activePage === 'feedback' ? 'page' : undefined}
+            >
+              Feedback
             </button>
             <button
               type="button"
