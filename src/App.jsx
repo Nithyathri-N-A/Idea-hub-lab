@@ -1,19 +1,43 @@
+import { useState } from 'react';
+import MentorDashboard from './pages/MentorDashboard';
+import MentorRegistration from './pages/MentorRegistration';
 import './App.css';
 
 function App() {
+  const [activePage, setActivePage] = useState('dashboard');
+
   return (
-    <main className="app-container">
-      <section className="hero-card">
-        <span className="badge">React + Vite Foundation</span>
-        <h1>Idea Lab Hub</h1>
-        <p className="subtitle">
-          Student Innovation and Collaboration Platform
-        </p>
-        <p className="description">
-          Base project initialized and ready for team feature branches.
-        </p>
-      </section>
-    </main>
+    <div className="app-shell">
+      <nav className="app-switcher" aria-label="Mentor module pages">
+        <div className="app-switcher-inner">
+          <span className="app-switcher-label">Idea Lab Hub • Mentor Module</span>
+          <div className="app-switcher-actions">
+            <button
+              type="button"
+              className={`app-switcher-btn${
+                activePage === 'dashboard' ? ' app-switcher-btn--active' : ''
+              }`}
+              onClick={() => setActivePage('dashboard')}
+              aria-current={activePage === 'dashboard' ? 'page' : undefined}
+            >
+              Mentor Dashboard
+            </button>
+            <button
+              type="button"
+              className={`app-switcher-btn${
+                activePage === 'registration' ? ' app-switcher-btn--active' : ''
+              }`}
+              onClick={() => setActivePage('registration')}
+              aria-current={activePage === 'registration' ? 'page' : undefined}
+            >
+              Mentor Registration
+            </button>
+          </div>
+        </div>
+      </nav>
+
+      {activePage === 'dashboard' ? <MentorDashboard /> : <MentorRegistration />}
+    </div>
   );
 }
 
