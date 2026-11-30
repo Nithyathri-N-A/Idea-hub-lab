@@ -1,17 +1,25 @@
+
 .profile-header-card {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #d5eaf5;
   border-radius: 16px;
   overflow: hidden;
-  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 4px 20px rgba(16, 43, 78, 0.04);
 }
 
+/* Cyan profile banner */
 .profile-header-banner {
   height: 112px;
-  background: linear-gradient(120deg, #4f46e5 0%, #6366f1 55%, #0ea5e9 100%);
+  background: linear-gradient(
+    120deg,
+    #00b4d8 0%,
+    #00c2d7 55%,
+    #48d6e8 100%
+  );
 }
 
 .profile-header-body {
+  min-width: 0;
   padding: 0 2rem 2rem;
   display: flex;
   align-items: flex-start;
@@ -25,6 +33,8 @@
   flex-direction: column;
   align-items: flex-start;
   margin-top: -54px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .profile-avatar-wrapper {
@@ -33,8 +43,8 @@
   height: 108px;
   border-radius: 9999px;
   border: 4px solid #ffffff;
-  background: #eef2ff;
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+  background: #e5f8fc;
+  box-shadow: 0 8px 20px rgba(16, 43, 78, 0.12);
 }
 
 .profile-avatar-img {
@@ -52,10 +62,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #4f46e5;
-  background: #eef2ff;
+  color: #00b4d8;
+  background: #e5f8fc;
 }
 
+/* Camera upload button */
 .profile-avatar-upload-badge {
   position: absolute;
   right: 0;
@@ -64,18 +75,18 @@
   height: 34px;
   border-radius: 9999px;
   border: 2px solid #ffffff;
-  background: #4f46e5;
+  background: #00b4d8;
   color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  box-shadow: 0 2px 8px rgba(79, 70, 229, 0.35);
+  box-shadow: 0 2px 8px rgba(0, 180, 216, 0.35);
   transition: background-color 0.15s ease, transform 0.15s ease;
 }
 
 .profile-avatar-upload-badge:hover {
-  background: #4338ca;
+  background: #009bb9;
   transform: scale(1.05);
 }
 
@@ -83,14 +94,20 @@
   display: none;
 }
 
+/* Student name and details */
 .profile-name-block {
   margin-top: 1rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .profile-student-name {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: normal;
   font-size: 1.55rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #102b4e;
   line-height: 1.25;
 }
 
@@ -101,18 +118,27 @@
   margin-top: 0.4rem;
   padding: 0.25rem 0.7rem;
   border-radius: 9999px;
-  background: #eef2ff;
-  color: #4338ca;
+  background: #e5f8fc;
+  color: #008eae;
   font-size: 0.84rem;
   font-weight: 600;
+  max-width: 100%;
+  flex-wrap: wrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .profile-student-meta {
   margin-top: 0.55rem;
   font-size: 0.92rem;
-  color: #64748b;
+  color: #526d8a;
+  max-width: 100%;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
 
+/* Photo actions */
 .profile-photo-actions {
   display: flex;
   align-items: center;
@@ -134,14 +160,14 @@
 }
 
 .btn-secondary-sm {
-  background: #f8fafc;
-  border: 1px solid #cbd5e1;
-  color: #334155;
+  background: #e5f8fc;
+  border: 1px solid #b9eaf3;
+  color: #008eae;
 }
 
 .btn-secondary-sm:hover {
-  background: #f1f5f9;
-  border-color: #94a3b8;
+  background: #d5f3f9;
+  border-color: #00b4d8;
 }
 
 .btn-ghost-sm {
@@ -162,6 +188,7 @@
   font-weight: 500;
 }
 
+/* Edit profile button */
 .profile-header-actions {
   padding-top: 1.25rem;
 }
@@ -174,23 +201,24 @@
   padding: 0.68rem 1.2rem;
   border: none;
   border-radius: 10px;
-  background: #4f46e5;
+  background: #00b4d8;
   color: #ffffff;
   font-size: 0.92rem;
   font-weight: 600;
   cursor: pointer;
-  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+  box-shadow: 0 4px 12px rgba(0, 180, 216, 0.25);
   transition: background-color 0.15s ease, transform 0.1s ease;
 }
 
 .btn-primary:hover {
-  background: #4338ca;
+  background: #009bb9;
 }
 
 .btn-primary:active {
   transform: translateY(1px);
 }
 
+/* Responsive design */
 @media (max-width: 640px) {
   .profile-header-banner {
     height: 92px;
@@ -208,37 +236,4 @@
   .profile-header-actions .btn-primary {
     width: 100%;
   }
-}
-.profile-header-body {
-  min-width: 0;
-}
-
-.profile-identity-block {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.profile-name-block {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.profile-student-name {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  word-break: normal;
-}
-
-.profile-student-id {
-  max-width: 100%;
-  flex-wrap: wrap;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.profile-student-meta {
-  max-width: 100%;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-  word-break: normal;
 }
