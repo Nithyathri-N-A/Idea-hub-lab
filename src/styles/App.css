@@ -481,3 +481,91 @@
     justify-content: center;
   }
 }
+
+/* Student Profile - Mentor Dashboard colour theme */
+
+.dashboard-layout {
+  background: #f2faff;
+}
+
+.dashboard-main {
+  background: #f2faff;
+}
+
+.topbar-title,
+.page-intro h2,
+.section-heading h2,
+.form-subheading,
+.coming-soon-card h2 {
+  color: #102b4e;
+}
+
+.topbar-eyebrow,
+.page-intro p,
+.section-heading p {
+  color: #526d8a;
+}
+
+.profile-card,
+.edit-profile-card,
+.coming-soon-card {
+  background: #ffffff;
+  border-color: #d5eaf5;
+  box-shadow: 0 4px 20px rgba(16, 43, 78, 0.04);
+}
+
+.social-link-row {
+  background: #f2faff;
+  border-color: #d5eaf5;
+}
+
+.social-link-icon,
+.social-link-row a {
+  color: #00b4d8;
+}
+
+.social-link-row a:hover {
+  color: #008eae;
+}
+
+.social-link-name {
+  color: #102b4e;
+}
+
+.form-field label {
+  color: #294967;
+}
+
+.form-field input:focus,
+.form-field select:focus {
+  border-color: #00b4d8;
+  box-shadow: 0 0 0 3px rgba(0, 180, 216, 0.15);
+}
+
+.form-save-button {
+  border-color: #00b4d8;
+  background: #00b4d8;
+  color: #ffffff;
+}
+
+.form-save-button:hover {
+  background: #009bb9;
+}
+
+.form-cancel-button {
+  border-color: #d5eaf5;
+  color: #294967;
+}
+
+.form-cancel-button:hover {
+  background: #f2faff;
+}
+
+.mobile-menu-button {
+  border-color: #d5eaf5;
+  color: #00b4d8;
+}
+
+.edit-form-divider {
+  background: #d5eaf5;
+}
