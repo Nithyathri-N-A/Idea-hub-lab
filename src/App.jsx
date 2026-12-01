@@ -80,7 +80,7 @@ function App() {
 
   const renderPage = () => {
     if (activePage === 'student-profile') {
-      return <StudentProfile />;
+      return <StudentProfile userProfile={userProfile} />;
     }
     if (activePage === 'assigned-projects') {
       return <AssignedProjects />;

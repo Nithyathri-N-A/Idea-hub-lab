@@ -1,20 +1,25 @@
+
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 
 /**
- * Checks whether a URL string is empty (allowed for optional links) or a valid http/https URL.
+ * Checks whether an optional URL is empty or a valid HTTP/HTTPS URL.
  */
 export function isValidOptionalUrl(value) {
-  const trimmed = value.trim();
+  const trimmed = String(value ?? '').trim();
+
   if (!trimmed) {
     return true;
   }
 
   try {
     const parsed = new URL(trimmed);
+
     const validProtocol =
       parsed.protocol === 'http:' || parsed.protocol === 'https:';
+
     const validHost =
       parsed.hostname.includes('.') || parsed.hostname === 'localhost';
+
     return validProtocol && validHost;
   } catch {
     return false;
@@ -22,22 +27,23 @@ export function isValidOptionalUrl(value) {
 }
 
 /**
- * Checks whether a non-empty URL string is safe and valid to render as a clickable link.
+ * Checks whether a URL is safe to display as a clickable link.
  */
 export function isClickableUrl(value) {
-  return Boolean(value && value.trim() && isValidOptionalUrl(value));
+  return Boolean(
+    value && value.trim() && isValidOptionalUrl(value)
+  );
 }
 
 /**
- * Validates all required fields and professional URL formats for the Edit Profile form.
- * Returns an object mapping field keys to error messages (empty if valid).
+ * Validates required student profile fields and social URLs.
+ * Student ID is optional because it is not currently stored in Supabase.
  */
 export function validateStudentProfile(formData) {
   const errors = {};
 
   const requiredFields = [
     ['fullName', 'Student name is required.'],
-    ['studentId', 'Student ID is required.'],
     ['city', 'City is required.'],
     ['college', 'College is required.'],
     ['branch', 'Branch is required.'],
@@ -52,13 +58,23 @@ export function validateStudentProfile(formData) {
   }
 
   const linkFields = [
-    ['linkedin', 'Enter a valid LinkedIn URL starting with https:// or http://'],
-    ['github', 'Enter a valid GitHub URL starting with https:// or http://'],
-    ['portfolio', 'Enter a valid Portfolio URL starting with https:// or http://'],
+    [
+      'linkedin',
+      'Enter a valid LinkedIn URL starting with https:// or http://',
+    ],
+    [
+      'github',
+      'Enter a valid GitHub URL starting with https:// or http://',
+    ],
+    [
+      'portfolio',
+      'Enter a valid Portfolio URL starting with https:// or http://',
+    ],
   ];
 
   for (const [key, message] of linkFields) {
     const urlValue = formData.links?.[key] ?? '';
+
     if (!isValidOptionalUrl(urlValue)) {
       errors[`links.${key}`] = message;
     }
@@ -68,7 +84,7 @@ export function validateStudentProfile(formData) {
 }
 
 /**
- * Validates and reads a selected image file into a base64 Data URL for preview/state storage.
+ * Validates and reads a selected image file for preview.
  */
 export function readImageFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -78,7 +94,9 @@ export function readImageFileAsDataUrl(file) {
     }
 
     if (!file.type.startsWith('image/')) {
-      reject(new Error('Please select a valid image file (PNG, JPG, WebP, or GIF).'));
+      reject(
+        new Error('Please select a valid image file (PNG, JPG, WebP, or GIF).')
+      );
       return;
     }
 
@@ -88,8 +106,12 @@ export function readImageFileAsDataUrl(file) {
     }
 
     const reader = new FileReader();
+
     reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('Unable to read the selected image.'));
+
+    reader.onerror = () =>
+      reject(new Error('Unable to read the selected image.'));
+
     reader.readAsDataURL(file);
   });
 }
