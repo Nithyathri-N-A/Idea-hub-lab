@@ -1,17 +1,17 @@
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import Sidebar from '../../components/Sidebar.jsx';
 import ProfileHeader from '../../components/ProfileHeader.jsx';
 import AcademicInfoCard from '../../components/AcademicInfoCard.jsx';
 import TagListCard from '../../components/TagListCard.jsx';
 
-import { INITIAL_STUDENT_PROFILE } from '../../data/studentProfileData.js';
-
 import {
   validateStudentProfile,
   isClickableUrl,
 } from '../../utils/profileValidation.js';
+
+import { supabase } from '../../services/supabaseClient.js';
 
 import {
   MenuIcon,
@@ -21,20 +21,167 @@ import {
   ExternalLinkIcon,
 } from '../../components/Icons.jsx';
 
-function StudentProfile() {
-  const [profile, setProfile] = useState(() => ({
-    ...INITIAL_STUDENT_PROFILE,
-    links: { ...INITIAL_STUDENT_PROFILE.links },
-    interests: [...INITIAL_STUDENT_PROFILE.interests],
-    skills: [...INITIAL_STUDENT_PROFILE.skills],
-  }));
+const EMPTY_PROFILE = {
+  id: null,
+  studentId: '',
+  fullName: '',
+  avatarUrl: '',
+  city: '',
+  college: '',
+  branch: '',
+  yearOfStudy: '',
+  usn: '',
+  interests: [],
+  skills: [],
+  links: {
+    linkedin: '',
+    github: '',
+    portfolio: '',
+  },
+};
+
+function textToArray(value) {
+  if (!value) return [];
+  return String(value)
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function arrayToText(value) {
+  return Array.isArray(value) ? value.join(', ') : '';
+}
+
+function yearToNumber(value) {
+  const match = String(value).match(/^([1-4])/);
+  return match ? Number(match[1]) : null;
+}
+
+function numberToYear(value) {
+  const years = {
+    1: '1st Year',
+    2: '2nd Year',
+    3: '3rd Year',
+    4: '4th Year',
+  };
+
+  return years[Number(value)] || '';
+}
+
+function StudentProfile({ userProfile }) {
+  const [profile, setProfile] = useState(EMPTY_PROFILE);
+  const [formData, setFormData] = useState(EMPTY_PROFILE);
+
+  const [userRowId, setUserRowId] = useState(null);
+  const [studentRowId, setStudentRowId] = useState(null);
 
   const [activeItemId, setActiveItemId] = useState('profile');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
-  const [formData, setFormData] = useState(profile);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
   const [errors, setErrors] = useState({});
   const [notice, setNotice] = useState('');
+
+  // Load the logged-in user's database records.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadProfile() {
+      setIsLoading(true);
+
+      try {
+        const {
+          data: { user: authUser },
+          error: authError,
+        } = await supabase.auth.getUser();
+
+        if (authError) throw authError;
+
+        if (!authUser?.email) {
+          throw new Error('Please log in again to load your profile.');
+        }
+
+        const { data: userRow, error: userError } = await supabase
+          .from('users')
+          .select('id, name, email')
+          .eq('email', authUser.email.toLowerCase())
+          .maybeSingle();
+
+        if (userError) throw userError;
+
+        if (!userRow) {
+          throw new Error(
+            'Your account was not found in the users table. Please contact your team member.'
+          );
+        }
+
+        let { data: studentRow, error: studentError } = await supabase
+          .from('students')
+          .select('*')
+          .eq('user_id', userRow.id)
+          .maybeSingle();
+
+        if (studentError) throw studentError;
+
+        // Create a blank student record only if one does not exist.
+        if (!studentRow) {
+          const { data: newStudent, error: insertError } = await supabase
+            .from('students')
+            .insert({ user_id: userRow.id })
+            .select('*')
+            .single();
+
+          if (insertError) throw insertError;
+
+          studentRow = newStudent;
+        }
+
+        if (cancelled) return;
+
+        const loadedProfile = {
+          ...EMPTY_PROFILE,
+          id: studentRow.id,
+          fullName: userRow.name || userProfile?.name || '',
+          usn: studentRow.usn || '',
+          college: studentRow.college || '',
+          branch: studentRow.branch || '',
+          city: studentRow.city || '',
+          yearOfStudy: numberToYear(studentRow.year_of_study),
+          skills: textToArray(studentRow.skills),
+          interests: textToArray(
+            studentRow.interest ?? studentRow.interests
+          ),
+          links: {
+            linkedin: studentRow.linkedin || '',
+            github: studentRow.github || '',
+            portfolio: studentRow.portfolio || '',
+          },
+        };
+
+        setUserRowId(userRow.id);
+        setStudentRowId(studentRow.id);
+        setProfile(loadedProfile);
+        setFormData(loadedProfile);
+      } catch (error) {
+        console.error('Student profile loading error:', error);
+
+        if (!cancelled) {
+          setNotice(
+            error.message || 'Unable to load your profile from Supabase.'
+          );
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    }
+
+    loadProfile();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userProfile]);
 
   const openEditForm = () => {
     setFormData({
@@ -76,24 +223,89 @@ function StudentProfile() {
     }));
   };
 
-  const saveProfile = (event) => {
+  // Save academic details and social links.
+  const saveProfile = async (event) => {
     event.preventDefault();
 
     const validationErrors = validateStudentProfile(formData);
+
+    // Student ID is not currently a database column.
+    delete validationErrors.studentId;
+
     setErrors(validationErrors);
 
-    if (Object.keys(validationErrors).length > 0) {
+    if (Object.keys(validationErrors).length > 0) return;
+
+    if (!studentRowId || !userRowId) {
+      setNotice('Your database profile is not ready. Please refresh the page.');
       return;
     }
 
-    setProfile((previous) => ({
-      ...previous,
-      ...formData,
-      links: { ...formData.links },
-    }));
+    setIsSaving(true);
+    setNotice('');
 
-    setIsEditing(false);
-    setNotice('Your profile has been updated successfully.');
+    try {
+      const studentUpdates = {
+        usn: formData.usn.trim(),
+        city: formData.city.trim(),
+        college: formData.college.trim(),
+        branch: formData.branch.trim(),
+        year_of_study: yearToNumber(formData.yearOfStudy),
+        github: formData.links.github.trim() || null,
+        linkedin: formData.links.linkedin.trim() || null,
+        portfolio: formData.links.portfolio.trim() || null,
+        skills: arrayToText(profile.skills),
+      };
+
+      // Support either "interest" or "interests" as the column name.
+      const { data: currentRow, error: readError } = await supabase
+        .from('students')
+        .select('*')
+        .eq('id', studentRowId)
+        .single();
+
+      if (readError) throw readError;
+
+      const interestColumn =
+        'interest' in currentRow ? 'interest' : 'interests';
+
+      studentUpdates[interestColumn] = arrayToText(profile.interests);
+
+      const { error: studentUpdateError } = await supabase
+        .from('students')
+        .update(studentUpdates)
+        .eq('id', studentRowId);
+
+      if (studentUpdateError) throw studentUpdateError;
+
+      // Update the name in the users table as well.
+      const { error: nameUpdateError } = await supabase
+        .from('users')
+        .update({ name: formData.fullName.trim() })
+        .eq('id', userRowId);
+
+      if (nameUpdateError) throw nameUpdateError;
+
+      const updatedProfile = {
+        ...profile,
+        ...formData,
+        fullName: formData.fullName.trim(),
+        studentId: profile.studentId,
+        links: { ...formData.links },
+      };
+
+      setProfile(updatedProfile);
+      setFormData(updatedProfile);
+      setIsEditing(false);
+      setNotice('Your profile has been saved successfully!');
+    } catch (error) {
+      console.error('Student profile save error:', error);
+      setNotice(
+        error.message || 'Unable to save your profile. Please try again.'
+      );
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const cancelEdit = () => {
@@ -101,20 +313,52 @@ function StudentProfile() {
     setErrors({});
   };
 
-  const updateInterests = (items) => {
+  // Save skills and interests to Supabase.
+  const saveTagList = async (field, items) => {
     setProfile((previous) => ({
       ...previous,
-      interests: items,
+      [field]: items,
     }));
+
+    if (!studentRowId) return;
+
+    try {
+      const { data: currentRow, error: readError } = await supabase
+        .from('students')
+        .select('*')
+        .eq('id', studentRowId)
+        .single();
+
+      if (readError) throw readError;
+
+      const column =
+        field === 'skills'
+          ? 'skills'
+          : 'interest' in currentRow
+            ? 'interest'
+            : 'interests';
+
+      const { error } = await supabase
+        .from('students')
+        .update({ [column]: arrayToText(items) })
+        .eq('id', studentRowId);
+
+      if (error) throw error;
+    } catch (error) {
+      console.error(`Unable to save ${field}:`, error);
+      setNotice(`Unable to save ${field}. Please try again.`);
+    }
+  };
+
+  const updateInterests = (items) => {
+    saveTagList('interests', items);
   };
 
   const updateSkills = (items) => {
-    setProfile((previous) => ({
-      ...previous,
-      skills: items,
-    }));
+    saveTagList('skills', items);
   };
 
+  // Photo preview remains local until Storage is configured.
   const handlePhotoChange = (avatarUrl) => {
     setProfile((previous) => ({
       ...previous,
@@ -153,9 +397,7 @@ function StudentProfile() {
           setIsSidebarOpen(false);
         }}
         onLogoutClick={() => {
-          setNotice(
-            'Logout will be connected when authentication is integrated.'
-          );
+          setNotice('Please use the app logout option to sign out.');
         }}
       />
 
@@ -194,7 +436,12 @@ function StudentProfile() {
           </div>
         )}
 
-        {isProfilePage ? (
+        {isLoading ? (
+          <section className="coming-soon-card">
+            <h2>Loading your profile...</h2>
+            <p>Please wait while we retrieve your information.</p>
+          </section>
+        ) : isProfilePage ? (
           <div className="profile-page-content">
             <section className="page-intro">
               <div>
@@ -207,7 +454,7 @@ function StudentProfile() {
 
             <ProfileHeader
               fullName={profile.fullName}
-              studentId={profile.studentId}
+              studentId={profile.studentId || 'Not assigned'}
               avatarUrl={profile.avatarUrl}
               branch={profile.branch}
               college={profile.college}
@@ -220,9 +467,7 @@ function StudentProfile() {
                 <div className="section-heading">
                   <div>
                     <h2>Edit Profile</h2>
-                    <p>
-                      Update your personal and academic information.
-                    </p>
+                    <p>Update your personal and academic information.</p>
                   </div>
                 </div>
 
@@ -237,25 +482,20 @@ function StudentProfile() {
                         onChange={handleFieldChange}
                       />
                       {errors.fullName && (
-                        <span className="field-error">
-                          {errors.fullName}
-                        </span>
+                        <span className="field-error">{errors.fullName}</span>
                       )}
                     </div>
 
                     <div className="form-field">
-                      <label htmlFor="studentId">Student ID *</label>
+                      <label htmlFor="studentId">Student ID</label>
                       <input
                         id="studentId"
                         name="studentId"
                         value={formData.studentId}
                         onChange={handleFieldChange}
+                        placeholder="Not assigned"
                       />
-                      {errors.studentId && (
-                        <span className="field-error">
-                          {errors.studentId}
-                        </span>
-                      )}
+                      <small>Student ID storage will be added later.</small>
                     </div>
 
                     <div className="form-field">
@@ -310,13 +550,13 @@ function StudentProfile() {
                         <option>2nd Year</option>
                         <option>3rd Year</option>
                         <option>4th Year</option>
-                        <option>Postgraduate</option>
                       </select>
                       {errors.yearOfStudy && (
                         <span className="field-error">
                           {errors.yearOfStudy}
                         </span>
                       )}
+                      <small>Postgraduate year mapping is not configured yet.</small>
                     </div>
 
                     <div className="form-field">
@@ -399,8 +639,12 @@ function StudentProfile() {
                       Cancel
                     </button>
 
-                    <button type="submit" className="form-save-button">
-                      Save Changes
+                    <button
+                      type="submit"
+                      className="form-save-button"
+                      disabled={isSaving}
+                    >
+                      {isSaving ? 'Saving...' : 'Save Changes'}
                     </button>
                   </div>
                 </form>
@@ -478,9 +722,7 @@ function StudentProfile() {
                           <ExternalLinkIcon />
                         </a>
                       ) : (
-                        <span className="social-link-empty">
-                          Not added
-                        </span>
+                        <span className="social-link-empty">Not added</span>
                       )}
                     </div>
                   ))}
