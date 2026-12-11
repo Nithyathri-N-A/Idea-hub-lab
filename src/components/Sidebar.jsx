@@ -46,12 +46,8 @@ function Sidebar({
       >
         <div className="sidebar-brand">
           <div className="sidebar-brand-group">
-            <span className="sidebar-logo" aria-hidden="true">
-              <LogoMark size={20} />
-            </span>
             <div>
-              <span className="sidebar-brand-title">Idea Lab Hub</span>
-              <span className="sidebar-brand-subtitle">Student Portal</span>
+              <span className="sidebar-brand-subtitle">Student Menu</span>
             </div>
           </div>
 

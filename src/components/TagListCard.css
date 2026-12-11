@@ -21,8 +21,8 @@
 }
 
 .tag-header-icon.is-interests {
-  background: #eef2ff;
-  color: #4f46e5;
+  background: var(--color-primary-bg);
+  color: var(--color-primary-dark);
 }
 
 .tag-header-icon.is-skills {
@@ -77,9 +77,9 @@
 }
 
 .tag-chip.is-interests {
-  background: #eef2ff;
-  color: #4338ca;
-  border-color: #c7d2fe;
+  background: var(--color-primary-bg);
+  color: var(--color-primary-dark);
+  border-color: var(--color-primary-subtle);
 }
 
 .tag-chip.is-skills {
@@ -121,7 +121,7 @@
   gap: 0.3rem;
   padding: 0.22rem 0.4rem;
   border-radius: 9999px;
-  border: 1.5px solid #4f46e5;
+  border: 1.5px solid var(--color-primary);
   background: #ffffff;
 }
 
@@ -175,8 +175,8 @@
 
 .tag-add-input:focus {
   background: #ffffff;
-  border-color: #4f46e5;
-  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-ring);
 }
 
 .tag-add-btn {
@@ -184,10 +184,10 @@
   align-items: center;
   gap: 0.35rem;
   padding: 0.58rem 0.95rem;
-  border: 1px solid #c7d2fe;
+  border: 1px solid var(--color-primary-subtle);
   border-radius: 10px;
-  background: #eef2ff;
-  color: #4338ca;
+  background: var(--color-primary-bg);
+  color: var(--color-primary-dark);
   font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
@@ -195,7 +195,7 @@
 }
 
 .tag-add-btn:hover {
-  background: #e0e7ff;
+  background: var(--color-primary-subtle);
 }
 
 .tag-error-text {

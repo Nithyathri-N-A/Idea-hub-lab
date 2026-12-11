@@ -20,6 +20,7 @@ import {
   GlobeIcon,
   ExternalLinkIcon,
 } from '../../components/Icons.jsx';
+import '../../styles/pages/StudentProfile.css';
 
 const EMPTY_PROFILE = {
   id: null,

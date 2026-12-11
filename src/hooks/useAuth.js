@@ -7,6 +7,7 @@ import {
   getAuthIntent,
   getPendingProfile,
   signOutUser,
+  updateUserRole,
 } from '../services/authService';
 import { validateName, validatePhone } from '../utils/authValidation';
 
@@ -140,6 +141,15 @@ export function useAuth() {
     await resolveSessionProfile(currentSession);
   };
 
+  const assignRole = async (role) => {
+    if (!userProfile?.id) {
+      throw new Error('User profile not found.');
+    }
+    const updated = await updateUserRole(userProfile.id, role);
+    setUserProfile(updated);
+    return updated;
+  };
+
   const logout = async () => {
     await signOutUser();
     setSession(null);
@@ -156,6 +166,7 @@ export function useAuth() {
     setAuthError,
     needsProfileCompletion,
     completeProfile,
+    assignRole,
     refreshProfile,
     logout,
   };

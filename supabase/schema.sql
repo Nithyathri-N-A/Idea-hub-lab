@@ -3,10 +3,13 @@
 -- Reference schema for Supabase PostgreSQL database
 -- ====================================================================
 
+-- Role Enum Type
+CREATE TYPE public.user_role AS ENUM ('student', 'mentor', 'investor', 'reviewer');
+
 -- 1. Core Users Table
 CREATE TABLE public.users (
   id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  role VARCHAR(50),
+  role public.user_role,
   email VARCHAR(255) NOT NULL UNIQUE,
   name VARCHAR(255) NOT NULL,
   phone VARCHAR(30),
