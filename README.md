@@ -38,36 +38,6 @@ A centralized web platform where students can pitch innovative ideas, form skill
 
 ---
 
-## Project Structure
-
-```text
-├── public/
-├── supabase/
-│   └── schema.sql            # PostgreSQL schema & RLS policies reference
-├── src/
-│   ├── assets/               # Images & brand logo (ilh_logo.png)
-│   ├── components/           # Reusable UI components (InteractiveLogo, BrandTitle, Sidebar, etc.)
-│   ├── data/                 # Data models & mock datasets
-│   ├── hooks/                # Custom React hooks (useAuth)
-│   ├── pages/
-│   │   ├── auth/             # LoginPage, SignupPage, CompleteProfilePage
-│   │   ├── mentor/           # MentorDashboard, AssignedProjects, TeamProgress, MentorFeedback, ContactTeams, MentorRegistration
-│   │   └── student/          # StudentProfile
-│   ├── services/             # Supabase client & authService
-│   ├── styles/
-│   │   ├── global.css        # Global CSS variables & reset
-│   │   ├── App.css           # App shell & layout styles
-│   │   ├── components/       # Component stylesheets
-│   │   └── pages/            # Page-specific stylesheets
-│   ├── utils/                # Validation helpers
-│   ├── App.jsx
-│   └── main.jsx
-├── .env.example              # Environment variable template
-└── package.json
-```
-
----
-
 ## Getting Started
 
 1. **Clone and pull the latest `main`:**
