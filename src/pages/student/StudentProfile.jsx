@@ -20,10 +20,12 @@ import {
   GlobeIcon,
   ExternalLinkIcon,
 } from '../../components/Icons.jsx';
+import '../../styles/pages/StudentProfile.css';
 
-function StudentProfile() {
+function StudentProfile({ userProfile }) {
   const [profile, setProfile] = useState(() => ({
     ...INITIAL_STUDENT_PROFILE,
+    name: userProfile?.name || INITIAL_STUDENT_PROFILE.name,
     links: { ...INITIAL_STUDENT_PROFILE.links },
     interests: [...INITIAL_STUDENT_PROFILE.interests],
     skills: [...INITIAL_STUDENT_PROFILE.skills],

@@ -177,6 +177,23 @@ export function clearPendingAuthState() {
 }
 
 /**
+ * Update the user's selected role in public.users.
+ */
+export async function updateUserRole(userId, role) {
+  const { data, error } = await supabase
+    .from('users')
+    .update({ role })
+    .eq('id', userId)
+    .select()
+    .single();
+
+  if (error) {
+    throw new Error(error.message || 'Failed to save your role.');
+  }
+  return data;
+}
+
+/**
  * Sign out current user.
  */
 export async function signOutUser() {

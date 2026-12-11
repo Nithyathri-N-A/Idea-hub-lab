@@ -24,7 +24,7 @@
 }
 
 .academic-icon {
-  color: #4f46e5;
+  color: var(--color-primary);
   display: inline-flex;
   align-items: center;
 }
