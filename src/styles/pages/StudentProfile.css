@@ -260,9 +260,16 @@
   color: #ffffff;
 }
 
-.form-save-button:hover {
+.form-save-button:hover:not(:disabled) {
   background: var(--color-primary-hover);
   transform: translateY(-1px);
+}
+
+.form-save-button:disabled {
+  background: #cbd5e1;
+  border-color: #cbd5e1;
+  color: #64748b;
+  cursor: not-allowed;
 }
 
 .form-cancel-button {

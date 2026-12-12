@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import InteractiveLogo from '../../components/InteractiveLogo';
 import '../../styles/pages/RoleSelectionPage.css';
 
@@ -41,6 +41,18 @@ function RoleSelectionPage({ userName, onSelectRole, onLogout }) {
   const [selectedRole, setSelectedRole] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const continueBtnRef = useRef(null);
+
+  const handleChooseRole = (roleId) => {
+    setSelectedRole(roleId);
+    setError('');
+    setTimeout(() => {
+      continueBtnRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    }, 60);
+  };
 
   const handleConfirmRole = async () => {
     if (!selectedRole) {
@@ -92,10 +104,7 @@ function RoleSelectionPage({ userName, onSelectRole, onLogout }) {
                 role="radio"
                 aria-checked={isSelected}
                 className={`role-card${isSelected ? ' role-card--selected' : ''}`}
-                onClick={() => {
-                  setSelectedRole(role.id);
-                  setError('');
-                }}
+                onClick={() => handleChooseRole(role.id)}
                 disabled={submitting}
               >
                 <div className="role-card-head">
@@ -116,6 +125,7 @@ function RoleSelectionPage({ userName, onSelectRole, onLogout }) {
 
         <footer className="role-footer">
           <button
+            ref={continueBtnRef}
             type="button"
             className="role-continue-btn"
             onClick={handleConfirmRole}

@@ -1,30 +1,25 @@
+import { useEffect, useMemo, useState } from 'react';
 
-import { useEffect, useState } from 'react';
-
-import Sidebar from '../../components/Sidebar.jsx';
-import ProfileHeader from '../../components/ProfileHeader.jsx';
 import AcademicInfoCard from '../../components/AcademicInfoCard.jsx';
-import TagListCard from '../../components/TagListCard.jsx';
-
+import CustomSelect from '../../components/CustomSelect.jsx';
+import GlobalLoader from '../../components/GlobalLoader.jsx';
+import ProfileHeader from '../../components/ProfileHeader.jsx';
 import {
-  validateStudentProfile,
-  isClickableUrl,
-} from '../../utils/profileValidation.js';
-
-import { supabase } from '../../services/supabaseClient.js';
-
-import {
-  MenuIcon,
-  LinkedInIcon,
+  ExternalLinkIcon,
   GitHubIcon,
   GlobeIcon,
-  ExternalLinkIcon,
+  LinkedInIcon,
 } from '../../components/Icons.jsx';
+
+import { supabase } from '../../services/supabaseClient.js';
+import {
+  isClickableUrl,
+  validateStudentProfile,
+} from '../../utils/profileValidation.js';
 import '../../styles/pages/StudentProfile.css';
 
 const EMPTY_PROFILE = {
   id: null,
-  studentId: '',
   fullName: '',
   avatarUrl: '',
   city: '',
@@ -32,8 +27,8 @@ const EMPTY_PROFILE = {
   branch: '',
   yearOfStudy: '',
   usn: '',
-  interests: [],
-  skills: [],
+  interestsText: '',
+  skillsText: '',
   links: {
     linkedin: '',
     github: '',
@@ -49,12 +44,8 @@ function textToArray(value) {
     .filter(Boolean);
 }
 
-function arrayToText(value) {
-  return Array.isArray(value) ? value.join(', ') : '';
-}
-
 function yearToNumber(value) {
-  const match = String(value).match(/^([1-4])/);
+  const match = String(value ?? '').match(/^([1-4])/);
   return match ? Number(match[1]) : null;
 }
 
@@ -65,40 +56,64 @@ function numberToYear(value) {
     3: '3rd Year',
     4: '4th Year',
   };
-
   return years[Number(value)] || '';
 }
 
-function StudentProfile({ userProfile }) {
+function normalizeStr(val) {
+  return String(val ?? '').trim();
+}
+
+function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
   const [profile, setProfile] = useState(EMPTY_PROFILE);
   const [formData, setFormData] = useState(EMPTY_PROFILE);
 
-  const [userRowId, setUserRowId] = useState(null);
-  const [studentRowId, setStudentRowId] = useState(null);
+  const [userRowId, setUserRowId] = useState(userProfile?.id || null);
+  const [studentRowId, setStudentRowId] = useState(studentProfile?.id || null);
 
-  const [activeItemId, setActiveItemId] = useState('profile');
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errors, setErrors] = useState({});
   const [notice, setNotice] = useState('');
 
-  // Load the logged-in user's database records.
   useEffect(() => {
     let cancelled = false;
 
-    async function loadProfile() {
-      setIsLoading(true);
+    async function hydrateProfile() {
+      if (userProfile) {
+        const sRow = studentProfile || {};
+        const loaded = {
+          ...EMPTY_PROFILE,
+          id: sRow.id || null,
+          fullName: userProfile.name || '',
+          usn: sRow.usn || '',
+          college: sRow.college || '',
+          branch: sRow.branch || '',
+          city: sRow.city || '',
+          yearOfStudy: numberToYear(sRow.year_of_study),
+          skillsText: sRow.skills || '',
+          interestsText: sRow.interest ?? sRow.interests ?? '',
+          links: {
+            linkedin: sRow.linkedin || '',
+            github: sRow.github || '',
+            portfolio: sRow.portfolio || '',
+          },
+        };
+        setUserRowId(userProfile.id);
+        setStudentRowId(sRow.id || null);
+        setProfile(loaded);
+        setFormData(loaded);
+        setIsLoading(false);
+        return;
+      }
 
+      setIsLoading(true);
       try {
         const {
           data: { user: authUser },
           error: authError,
         } = await supabase.auth.getUser();
-
         if (authError) throw authError;
-
         if (!authUser?.email) {
           throw new Error('Please log in again to load your profile.');
         }
@@ -108,81 +123,95 @@ function StudentProfile({ userProfile }) {
           .select('id, name, email')
           .eq('email', authUser.email.toLowerCase())
           .maybeSingle();
-
         if (userError) throw userError;
+        if (!userRow) throw new Error('Account not found in users table.');
 
-        if (!userRow) {
-          throw new Error(
-            'Your account was not found in the users table. Please contact your team member.'
-          );
-        }
-
-        let { data: studentRow, error: studentError } = await supabase
+        const { data: studentRow, error: studentError } = await supabase
           .from('students')
           .select('*')
           .eq('user_id', userRow.id)
           .maybeSingle();
-
         if (studentError) throw studentError;
 
-        // Create a blank student record only if one does not exist.
-        if (!studentRow) {
-          const { data: newStudent, error: insertError } = await supabase
-            .from('students')
-            .insert({ user_id: userRow.id })
-            .select('*')
-            .single();
-
-          if (insertError) throw insertError;
-
-          studentRow = newStudent;
-        }
-
         if (cancelled) return;
-
-        const loadedProfile = {
+        const sRow = studentRow || {};
+        const loaded = {
           ...EMPTY_PROFILE,
-          id: studentRow.id,
-          fullName: userRow.name || userProfile?.name || '',
-          usn: studentRow.usn || '',
-          college: studentRow.college || '',
-          branch: studentRow.branch || '',
-          city: studentRow.city || '',
-          yearOfStudy: numberToYear(studentRow.year_of_study),
-          skills: textToArray(studentRow.skills),
-          interests: textToArray(
-            studentRow.interest ?? studentRow.interests
-          ),
+          id: sRow.id || null,
+          fullName: userRow.name || '',
+          usn: sRow.usn || '',
+          college: sRow.college || '',
+          branch: sRow.branch || '',
+          city: sRow.city || '',
+          yearOfStudy: numberToYear(sRow.year_of_study),
+          skillsText: sRow.skills || '',
+          interestsText: sRow.interest ?? sRow.interests ?? '',
           links: {
-            linkedin: studentRow.linkedin || '',
-            github: studentRow.github || '',
-            portfolio: studentRow.portfolio || '',
+            linkedin: sRow.linkedin || '',
+            github: sRow.github || '',
+            portfolio: sRow.portfolio || '',
           },
         };
-
         setUserRowId(userRow.id);
-        setStudentRowId(studentRow.id);
-        setProfile(loadedProfile);
-        setFormData(loadedProfile);
+        setStudentRowId(sRow.id || null);
+        setProfile(loaded);
+        setFormData(loaded);
       } catch (error) {
-        console.error('Student profile loading error:', error);
-
         if (!cancelled) {
-          setNotice(
-            error.message || 'Unable to load your profile from Supabase.'
-          );
+          setNotice(error.message || 'Unable to load your profile.');
         }
       } finally {
         if (!cancelled) setIsLoading(false);
       }
     }
 
-    loadProfile();
+    hydrateProfile();
 
     return () => {
       cancelled = true;
     };
-  }, [userProfile]);
+  }, [userProfile, studentProfile]);
+
+  // Compute exact changed fields compared to saved profile
+  const changedFields = useMemo(() => {
+    const changes = {};
+    if (normalizeStr(formData.fullName) !== normalizeStr(profile.fullName)) {
+      changes.fullName = normalizeStr(formData.fullName);
+    }
+    if (normalizeStr(formData.usn).toUpperCase() !== normalizeStr(profile.usn).toUpperCase()) {
+      changes.usn = normalizeStr(formData.usn).toUpperCase();
+    }
+    if (normalizeStr(formData.city) !== normalizeStr(profile.city)) {
+      changes.city = normalizeStr(formData.city);
+    }
+    if (normalizeStr(formData.college) !== normalizeStr(profile.college)) {
+      changes.college = normalizeStr(formData.college);
+    }
+    if (normalizeStr(formData.branch) !== normalizeStr(profile.branch)) {
+      changes.branch = normalizeStr(formData.branch);
+    }
+    if (normalizeStr(formData.yearOfStudy) !== normalizeStr(profile.yearOfStudy)) {
+      changes.year_of_study = yearToNumber(formData.yearOfStudy);
+    }
+    if (normalizeStr(formData.skillsText) !== normalizeStr(profile.skillsText)) {
+      changes.skills = normalizeStr(formData.skillsText) || null;
+    }
+    if (normalizeStr(formData.interestsText) !== normalizeStr(profile.interestsText)) {
+      changes.interest = normalizeStr(formData.interestsText) || null;
+    }
+    if (normalizeStr(formData.links.linkedin) !== normalizeStr(profile.links.linkedin)) {
+      changes.linkedin = normalizeStr(formData.links.linkedin) || null;
+    }
+    if (normalizeStr(formData.links.github) !== normalizeStr(profile.links.github)) {
+      changes.github = normalizeStr(formData.links.github) || null;
+    }
+    if (normalizeStr(formData.links.portfolio) !== normalizeStr(profile.links.portfolio)) {
+      changes.portfolio = normalizeStr(formData.links.portfolio) || null;
+    }
+    return changes;
+  }, [formData, profile]);
+
+  const hasChanges = Object.keys(changedFields).length > 0;
 
   const openEditForm = () => {
     setFormData({
@@ -191,54 +220,51 @@ function StudentProfile({ userProfile }) {
     });
     setErrors({});
     setIsEditing(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleFieldChange = (event) => {
-    const { name, value } = event.target;
+  const cancelEdit = () => {
+    setFormData({
+      ...profile,
+      links: { ...profile.links },
+    });
+    setErrors({});
+    setIsEditing(false);
+  };
 
-    setFormData((previous) => ({
-      ...previous,
+  const handleFieldChange = (name, value) => {
+    setFormData((prev) => ({
+      ...prev,
       [name]: value,
     }));
-
-    setErrors((previous) => ({
-      ...previous,
+    setErrors((prev) => ({
+      ...prev,
       [name]: '',
     }));
   };
 
   const handleLinkChange = (event) => {
     const { name, value } = event.target;
-
-    setFormData((previous) => ({
-      ...previous,
+    setFormData((prev) => ({
+      ...prev,
       links: {
-        ...previous.links,
+        ...prev.links,
         [name]: value,
       },
     }));
-
-    setErrors((previous) => ({
-      ...previous,
-      [`links.${name}`]: '',
+    setErrors((prev) => ({
+      ...prev,
+      [name]: '',
     }));
   };
 
-  // Save academic details and social links.
-  const saveProfile = async (event) => {
+  const handleSaveProfile = async (event) => {
     event.preventDefault();
+    if (!hasChanges) return;
 
     const validationErrors = validateStudentProfile(formData);
-
-    // Student ID is not currently a database column.
-    delete validationErrors.studentId;
-
-    setErrors(validationErrors);
-
-    if (Object.keys(validationErrors).length > 0) return;
-
-    if (!studentRowId || !userRowId) {
-      setNotice('Your database profile is not ready. Please refresh the page.');
+    if (Object.keys(validationErrors).length > 0) {
+      setErrors(validationErrors);
       return;
     }
 
@@ -246,187 +272,94 @@ function StudentProfile({ userProfile }) {
     setNotice('');
 
     try {
-      const studentUpdates = {
-        usn: formData.usn.trim(),
-        city: formData.city.trim(),
-        college: formData.college.trim(),
-        branch: formData.branch.trim(),
-        year_of_study: yearToNumber(formData.yearOfStudy),
-        github: formData.links.github.trim() || null,
-        linkedin: formData.links.linkedin.trim() || null,
-        portfolio: formData.links.portfolio.trim() || null,
-        skills: arrayToText(profile.skills),
-      };
+      // 1. Update users.name only if fullName changed
+      if (changedFields.fullName !== undefined && userRowId) {
+        const { error: nameError } = await supabase
+          .from('users')
+          .update({ name: changedFields.fullName })
+          .eq('id', userRowId);
+        if (nameError) throw nameError;
+      }
 
-      // Support either "interest" or "interests" as the column name.
-      const { data: currentRow, error: readError } = await supabase
-        .from('students')
-        .select('*')
-        .eq('id', studentRowId)
-        .single();
+      // 2. Build studentUpdates with ONLY changed columns
+      const studentUpdates = { ...changedFields };
+      delete studentUpdates.fullName;
 
-      if (readError) throw readError;
-
-      const interestColumn =
-        'interest' in currentRow ? 'interest' : 'interests';
-
-      studentUpdates[interestColumn] = arrayToText(profile.interests);
-
-      const { error: studentUpdateError } = await supabase
-        .from('students')
-        .update(studentUpdates)
-        .eq('id', studentRowId);
-
-      if (studentUpdateError) throw studentUpdateError;
-
-      // Update the name in the users table as well.
-      const { error: nameUpdateError } = await supabase
-        .from('users')
-        .update({ name: formData.fullName.trim() })
-        .eq('id', userRowId);
-
-      if (nameUpdateError) throw nameUpdateError;
+      let savedStudentRow = null;
+      if (Object.keys(studentUpdates).length > 0) {
+        if (studentRowId) {
+          const { data, error } = await supabase
+            .from('students')
+            .update(studentUpdates)
+            .eq('id', studentRowId)
+            .select('*')
+            .single();
+          if (error) throw error;
+          savedStudentRow = data;
+        } else {
+          const { data, error } = await supabase
+            .from('students')
+            .insert([{ user_id: userRowId, ...studentUpdates }])
+            .select('*')
+            .single();
+          if (error) throw error;
+          savedStudentRow = data;
+          setStudentRowId(savedStudentRow.id);
+        }
+      }
 
       const updatedProfile = {
-        ...profile,
         ...formData,
-        fullName: formData.fullName.trim(),
-        studentId: profile.studentId,
-        links: { ...formData.links },
+        id: savedStudentRow?.id || profile.id,
+        fullName: normalizeStr(formData.fullName),
+        usn: normalizeStr(formData.usn).toUpperCase(),
+        links: {
+          linkedin: normalizeStr(formData.links.linkedin),
+          github: normalizeStr(formData.links.github),
+          portfolio: normalizeStr(formData.links.portfolio),
+        },
       };
 
       setProfile(updatedProfile);
       setFormData(updatedProfile);
       setIsEditing(false);
-      setNotice('Your profile has been saved successfully!');
+      if (savedStudentRow && onStudentSaved) {
+        onStudentSaved(savedStudentRow);
+      }
+      setNotice('Profile changes saved successfully!');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (error) {
       console.error('Student profile save error:', error);
-      setNotice(
-        error.message || 'Unable to save your profile. Please try again.'
-      );
+      setNotice(error.message || 'Unable to save changes. Please try again.');
     } finally {
       setIsSaving(false);
     }
   };
 
-  const cancelEdit = () => {
-    setIsEditing(false);
-    setErrors({});
-  };
-
-  // Save skills and interests to Supabase.
-  const saveTagList = async (field, items) => {
-    setProfile((previous) => ({
-      ...previous,
-      [field]: items,
-    }));
-
-    if (!studentRowId) return;
-
-    try {
-      const { data: currentRow, error: readError } = await supabase
-        .from('students')
-        .select('*')
-        .eq('id', studentRowId)
-        .single();
-
-      if (readError) throw readError;
-
-      const column =
-        field === 'skills'
-          ? 'skills'
-          : 'interest' in currentRow
-            ? 'interest'
-            : 'interests';
-
-      const { error } = await supabase
-        .from('students')
-        .update({ [column]: arrayToText(items) })
-        .eq('id', studentRowId);
-
-      if (error) throw error;
-    } catch (error) {
-      console.error(`Unable to save ${field}:`, error);
-      setNotice(`Unable to save ${field}. Please try again.`);
-    }
-  };
-
-  const updateInterests = (items) => {
-    saveTagList('interests', items);
-  };
-
-  const updateSkills = (items) => {
-    saveTagList('skills', items);
-  };
-
-  // Photo preview remains local until Storage is configured.
-  const handlePhotoChange = (avatarUrl) => {
-    setProfile((previous) => ({
-      ...previous,
-      avatarUrl,
-    }));
-  };
+  const skillsList = textToArray(profile.skillsText);
+  const interestsList = textToArray(profile.interestsText);
 
   const socialLinks = [
-    {
-      name: 'LinkedIn',
-      url: profile.links.linkedin,
-      Icon: LinkedInIcon,
-    },
-    {
-      name: 'GitHub',
-      url: profile.links.github,
-      Icon: GitHubIcon,
-    },
-    {
-      name: 'Portfolio',
-      url: profile.links.portfolio,
-      Icon: GlobeIcon,
-    },
+    { name: 'LinkedIn', url: profile.links.linkedin, Icon: LinkedInIcon },
+    { name: 'GitHub', url: profile.links.github, Icon: GitHubIcon },
+    { name: 'Portfolio', url: profile.links.portfolio, Icon: GlobeIcon },
   ];
-
-  const isProfilePage = activeItemId === 'profile';
 
   return (
     <div className="dashboard-layout">
-      <Sidebar
-        activeItemId={activeItemId}
-        isOpen={isSidebarOpen}
-        onClose={() => setIsSidebarOpen(false)}
-        onSelectNav={(item) => {
-          setActiveItemId(item.id);
-          setIsSidebarOpen(false);
-        }}
-        onLogoutClick={() => {
-          setNotice('Please use the app logout option to sign out.');
-        }}
-      />
-
-      <main className="dashboard-main">
+      <div className="dashboard-main">
         <header className="dashboard-topbar">
-          <button
-            type="button"
-            className="mobile-menu-button"
-            onClick={() => setIsSidebarOpen(true)}
-            aria-label="Open navigation menu"
-          >
-            <MenuIcon size={22} />
-          </button>
-
           <div>
             <p className="topbar-eyebrow">Student Innovation Hub</p>
             <h1 className="topbar-title">
-              {isProfilePage
-                ? 'My Profile'
-                : activeItemId.charAt(0).toUpperCase() +
-                  activeItemId.slice(1)}
+              {isEditing ? 'Edit Profile' : 'My Profile'}
             </h1>
           </div>
         </header>
 
         {notice && (
           <div className="dashboard-notice" role="status">
-            {notice}
+            <span>{notice}</span>
             <button
               type="button"
               onClick={() => setNotice('')}
@@ -438,289 +371,303 @@ function StudentProfile({ userProfile }) {
         )}
 
         {isLoading ? (
-          <section className="coming-soon-card">
-            <h2>Loading your profile...</h2>
-            <p>Please wait while we retrieve your information.</p>
-          </section>
-        ) : isProfilePage ? (
+          <GlobalLoader message="Loading your profile" fullScreen={false} />
+        ) : isEditing ? (
+          /* ================= EDIT MODE ================= */
           <div className="profile-page-content">
-            <section className="page-intro">
-              <div>
-                <h2>Your Student Profile</h2>
-                <p>
-                  Manage your academic details, interests, skills, and links.
-                </p>
+            <form className="edit-profile-card" onSubmit={handleSaveProfile} noValidate>
+              <div className="section-heading">
+                <div>
+                  <h2>Edit Student Profile</h2>
+                  <p>
+                    Update your details below. Save Changes activates when you
+                    modify any field.
+                  </p>
+                </div>
               </div>
-            </section>
 
+              <div className="edit-form-grid">
+                <div className="form-field">
+                  <label htmlFor="edit-fullName">Full Name *</label>
+                  <input
+                    id="edit-fullName"
+                    type="text"
+                    value={formData.fullName}
+                    onChange={(e) => handleFieldChange('fullName', e.target.value)}
+                    disabled={isSaving}
+                  />
+                  {errors.fullName && (
+                    <span className="field-error">{errors.fullName}</span>
+                  )}
+                </div>
+
+                <div className="form-field">
+                  <label htmlFor="edit-usn">USN *</label>
+                  <input
+                    id="edit-usn"
+                    type="text"
+                    value={formData.usn}
+                    onChange={(e) => handleFieldChange('usn', e.target.value)}
+                    disabled={isSaving}
+                  />
+                  {errors.usn && <span className="field-error">{errors.usn}</span>}
+                </div>
+
+                <div className="form-field">
+                  <label htmlFor="edit-college">College *</label>
+                  <input
+                    id="edit-college"
+                    type="text"
+                    value={formData.college}
+                    onChange={(e) => handleFieldChange('college', e.target.value)}
+                    disabled={isSaving}
+                  />
+                  {errors.college && (
+                    <span className="field-error">{errors.college}</span>
+                  )}
+                </div>
+
+                <div className="form-field">
+                  <label htmlFor="edit-branch">Branch *</label>
+                  <input
+                    id="edit-branch"
+                    type="text"
+                    value={formData.branch}
+                    onChange={(e) => handleFieldChange('branch', e.target.value)}
+                    disabled={isSaving}
+                  />
+                  {errors.branch && (
+                    <span className="field-error">{errors.branch}</span>
+                  )}
+                </div>
+
+                <div className="form-field">
+                  <label htmlFor="edit-year">Year of Study *</label>
+                  <CustomSelect
+                    id="edit-year"
+                    value={formData.yearOfStudy}
+                    placeholder="Select year"
+                    hasError={Boolean(errors.yearOfStudy)}
+                    disabled={isSaving}
+                    options={[
+                      '1st Year',
+                      '2nd Year',
+                      '3rd Year',
+                      '4th Year',
+                    ]}
+                    onChange={(val) => handleFieldChange('yearOfStudy', val)}
+                  />
+                  {errors.yearOfStudy && (
+                    <span className="field-error">{errors.yearOfStudy}</span>
+                  )}
+                </div>
+
+                <div className="form-field">
+                  <label htmlFor="edit-city">City *</label>
+                  <input
+                    id="edit-city"
+                    type="text"
+                    value={formData.city}
+                    onChange={(e) => handleFieldChange('city', e.target.value)}
+                    disabled={isSaving}
+                  />
+                  {errors.city && (
+                    <span className="field-error">{errors.city}</span>
+                  )}
+                </div>
+
+                <div className="form-field">
+                  <label htmlFor="edit-skills">Skills (comma-separated)</label>
+                  <input
+                    id="edit-skills"
+                    type="text"
+                    placeholder="e.g. React, Python, IoT"
+                    value={formData.skillsText}
+                    onChange={(e) => handleFieldChange('skillsText', e.target.value)}
+                    disabled={isSaving}
+                  />
+                </div>
+
+                <div className="form-field">
+                  <label htmlFor="edit-interests">Interests (comma-separated)</label>
+                  <input
+                    id="edit-interests"
+                    type="text"
+                    placeholder="e.g. CleanTech, AI, HealthTech"
+                    value={formData.interestsText}
+                    onChange={(e) =>
+                      handleFieldChange('interestsText', e.target.value)
+                    }
+                    disabled={isSaving}
+                  />
+                </div>
+              </div>
+
+              <div className="edit-form-divider" />
+              <h3 className="form-subheading">Developer &amp; Social Links</h3>
+
+              <div className="edit-form-grid">
+                <div className="form-field">
+                  <label htmlFor="edit-linkedin">LinkedIn URL</label>
+                  <input
+                    id="edit-linkedin"
+                    name="linkedin"
+                    type="url"
+                    placeholder="https://linkedin.com/in/username"
+                    value={formData.links.linkedin}
+                    onChange={handleLinkChange}
+                    disabled={isSaving}
+                  />
+                  {errors.linkedin && (
+                    <span className="field-error">{errors.linkedin}</span>
+                  )}
+                </div>
+
+                <div className="form-field">
+                  <label htmlFor="edit-github">GitHub URL</label>
+                  <input
+                    id="edit-github"
+                    name="github"
+                    type="url"
+                    placeholder="https://github.com/username"
+                    value={formData.links.github}
+                    onChange={handleLinkChange}
+                    disabled={isSaving}
+                  />
+                  {errors.github && (
+                    <span className="field-error">{errors.github}</span>
+                  )}
+                </div>
+
+                <div className="form-field">
+                  <label htmlFor="edit-portfolio">Portfolio URL</label>
+                  <input
+                    id="edit-portfolio"
+                    name="portfolio"
+                    type="url"
+                    placeholder="https://yourportfolio.com"
+                    value={formData.links.portfolio}
+                    onChange={handleLinkChange}
+                    disabled={isSaving}
+                  />
+                  {errors.portfolio && (
+                    <span className="field-error">{errors.portfolio}</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="edit-form-actions">
+                <button
+                  type="button"
+                  className="form-cancel-button"
+                  onClick={cancelEdit}
+                  disabled={isSaving}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="form-save-button"
+                  disabled={!hasChanges || isSaving}
+                >
+                  {isSaving ? 'Saving Changes...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        ) : (
+          /* ================= VIEW MODE ================= */
+          <div className="profile-page-content">
             <ProfileHeader
               fullName={profile.fullName}
-              studentId={profile.studentId || 'Not assigned'}
+              studentId={profile.usn || 'USN not set'}
               avatarUrl={profile.avatarUrl}
               branch={profile.branch}
               college={profile.college}
-              onPhotoChange={handlePhotoChange}
+              onPhotoChange={(avatarUrl) =>
+                setProfile((prev) => ({ ...prev, avatarUrl }))
+              }
               onEditClick={openEditForm}
             />
 
-            {isEditing && (
-              <section className="edit-profile-card">
-                <div className="section-heading">
-                  <div>
-                    <h2>Edit Profile</h2>
-                    <p>Update your personal and academic information.</p>
-                  </div>
-                </div>
-
-                <form onSubmit={saveProfile}>
-                  <div className="edit-form-grid">
-                    <div className="form-field">
-                      <label htmlFor="fullName">Student Name *</label>
-                      <input
-                        id="fullName"
-                        name="fullName"
-                        value={formData.fullName}
-                        onChange={handleFieldChange}
-                      />
-                      {errors.fullName && (
-                        <span className="field-error">{errors.fullName}</span>
-                      )}
-                    </div>
-
-                    <div className="form-field">
-                      <label htmlFor="studentId">Student ID</label>
-                      <input
-                        id="studentId"
-                        name="studentId"
-                        value={formData.studentId}
-                        onChange={handleFieldChange}
-                        placeholder="Not assigned"
-                      />
-                      <small>Student ID storage will be added later.</small>
-                    </div>
-
-                    <div className="form-field">
-                      <label htmlFor="city">City *</label>
-                      <input
-                        id="city"
-                        name="city"
-                        value={formData.city}
-                        onChange={handleFieldChange}
-                      />
-                      {errors.city && (
-                        <span className="field-error">{errors.city}</span>
-                      )}
-                    </div>
-
-                    <div className="form-field">
-                      <label htmlFor="college">College *</label>
-                      <input
-                        id="college"
-                        name="college"
-                        value={formData.college}
-                        onChange={handleFieldChange}
-                      />
-                      {errors.college && (
-                        <span className="field-error">{errors.college}</span>
-                      )}
-                    </div>
-
-                    <div className="form-field">
-                      <label htmlFor="branch">Branch *</label>
-                      <input
-                        id="branch"
-                        name="branch"
-                        value={formData.branch}
-                        onChange={handleFieldChange}
-                      />
-                      {errors.branch && (
-                        <span className="field-error">{errors.branch}</span>
-                      )}
-                    </div>
-
-                    <div className="form-field">
-                      <label htmlFor="yearOfStudy">Year of Study *</label>
-                      <select
-                        id="yearOfStudy"
-                        name="yearOfStudy"
-                        value={formData.yearOfStudy}
-                        onChange={handleFieldChange}
-                      >
-                        <option value="">Select year</option>
-                        <option>1st Year</option>
-                        <option>2nd Year</option>
-                        <option>3rd Year</option>
-                        <option>4th Year</option>
-                      </select>
-                      {errors.yearOfStudy && (
-                        <span className="field-error">
-                          {errors.yearOfStudy}
-                        </span>
-                      )}
-                      <small>Postgraduate year mapping is not configured yet.</small>
-                    </div>
-
-                    <div className="form-field">
-                      <label htmlFor="usn">USN *</label>
-                      <input
-                        id="usn"
-                        name="usn"
-                        value={formData.usn}
-                        onChange={handleFieldChange}
-                      />
-                      {errors.usn && (
-                        <span className="field-error">{errors.usn}</span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="edit-form-divider" />
-
-                  <h3 className="form-subheading">Social Links</h3>
-
-                  <div className="edit-form-grid">
-                    <div className="form-field">
-                      <label htmlFor="linkedin">LinkedIn URL</label>
-                      <input
-                        id="linkedin"
-                        name="linkedin"
-                        type="url"
-                        placeholder="https://linkedin.com/in/..."
-                        value={formData.links.linkedin}
-                        onChange={handleLinkChange}
-                      />
-                      {errors['links.linkedin'] && (
-                        <span className="field-error">
-                          {errors['links.linkedin']}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="form-field">
-                      <label htmlFor="github">GitHub URL</label>
-                      <input
-                        id="github"
-                        name="github"
-                        type="url"
-                        placeholder="https://github.com/..."
-                        value={formData.links.github}
-                        onChange={handleLinkChange}
-                      />
-                      {errors['links.github'] && (
-                        <span className="field-error">
-                          {errors['links.github']}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="form-field">
-                      <label htmlFor="portfolio">Portfolio URL</label>
-                      <input
-                        id="portfolio"
-                        name="portfolio"
-                        type="url"
-                        placeholder="https://yourportfolio.com"
-                        value={formData.links.portfolio}
-                        onChange={handleLinkChange}
-                      />
-                      {errors['links.portfolio'] && (
-                        <span className="field-error">
-                          {errors['links.portfolio']}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="edit-form-actions">
-                    <button
-                      type="button"
-                      className="form-cancel-button"
-                      onClick={cancelEdit}
-                    >
-                      Cancel
-                    </button>
-
-                    <button
-                      type="submit"
-                      className="form-save-button"
-                      disabled={isSaving}
-                    >
-                      {isSaving ? 'Saving...' : 'Save Changes'}
-                    </button>
-                  </div>
-                </form>
-              </section>
-            )}
-
-            <section className="profile-details-grid">
+            <div className="profile-details-grid">
               <div className="profile-card academic-card">
                 <div className="section-heading">
                   <div>
-                    <h2>Academic Information</h2>
-                    <p>Your education details</p>
+                    <h2>Academic Details</h2>
+                    <p>Your university, branch, and location information.</p>
                   </div>
                 </div>
-
                 <AcademicInfoCard
-                  city={profile.city}
+                  usn={profile.usn}
                   college={profile.college}
                   branch={profile.branch}
                   yearOfStudy={profile.yearOfStudy}
-                  usn={profile.usn}
+                  city={profile.city}
                 />
               </div>
 
-              <div className="profile-card tags-card">
-                <TagListCard
-                  title="Areas of Interest"
-                  subtitle="Topics you're interested in"
-                  items={profile.interests}
-                  onChange={updateInterests}
-                  variant="interests"
-                  placeholder="Add an interest..."
-                  emptyText="Add topics that interest you."
-                  compact
-                />
-              </div>
-
-              <div className="profile-card tags-card">
-                <TagListCard
-                  title="Skills"
-                  subtitle="Your technical and creative skills"
-                  items={profile.skills}
-                  onChange={updateSkills}
-                  variant="skills"
-                  placeholder="Add a skill..."
-                  emptyText="Add skills you have learned."
-                  compact
-                />
-              </div>
-
-              <div className="profile-card social-card">
+              <div className="profile-card">
                 <div className="section-heading">
                   <div>
-                    <h2>Social Profiles</h2>
-                    <p>Connect with me online</p>
+                    <h2>Skills</h2>
+                    <p>Technical and creative skills on your profile.</p>
                   </div>
                 </div>
+                <div className="tag-chip-list">
+                  {skillsList.length > 0 ? (
+                    skillsList.map((skill) => (
+                      <span key={skill} className="tag-chip is-skills">
+                        {skill}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="tag-empty-text">
+                      No skills added yet. Click Edit Profile to add skills.
+                    </span>
+                  )}
+                </div>
+              </div>
 
+              <div className="profile-card">
+                <div className="section-heading">
+                  <div>
+                    <h2>Interests</h2>
+                    <p>Domains and innovation areas you explore.</p>
+                  </div>
+                </div>
+                <div className="tag-chip-list">
+                  {interestsList.length > 0 ? (
+                    interestsList.map((interest) => (
+                      <span key={interest} className="tag-chip is-interests">
+                        {interest}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="tag-empty-text">
+                      No interests added yet. Click Edit Profile to add interests.
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="profile-card academic-card">
+                <div className="section-heading">
+                  <div>
+                    <h2>Developer &amp; Social Links</h2>
+                    <p>Profiles shared with teammates and mentors.</p>
+                  </div>
+                </div>
                 <div className="social-links-list">
                   {socialLinks.map(({ name, url, Icon }) => (
-                    <div className="social-link-row" key={name}>
+                    <div key={name} className="social-link-row">
                       <span className="social-link-icon">
-                        <Icon size={20} />
+                        <Icon size={18} />
                       </span>
-
                       <span className="social-link-name">{name}</span>
-
                       {isClickableUrl(url) ? (
-                        <a
-                          href={url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label={`Open ${name} profile`}
-                        >
-                          <ExternalLinkIcon />
+                        <a href={url} target="_blank" rel="noreferrer">
+                          <ExternalLinkIcon size={16} />
                         </a>
                       ) : (
                         <span className="social-link-empty">Not added</span>
@@ -729,30 +676,10 @@ function StudentProfile({ userProfile }) {
                   ))}
                 </div>
               </div>
-            </section>
+            </div>
           </div>
-        ) : (
-          <section className="coming-soon-card">
-            <h2>
-              {activeItemId.charAt(0).toUpperCase() +
-                activeItemId.slice(1)}
-            </h2>
-
-            <p>
-              This section will be available when its feature is developed.
-              Your Student Profile page is ready to use.
-            </p>
-
-            <button
-              type="button"
-              className="form-save-button"
-              onClick={() => setActiveItemId('profile')}
-            >
-              Return to My Profile
-            </button>
-          </section>
         )}
-      </main>
+      </div>
     </div>
   );
 }

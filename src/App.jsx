@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from './hooks/useAuth';
+import { getStudentProfileCompletion } from './services/studentService';
 import GlobalLoader from './components/GlobalLoader';
 import InteractiveLogo from './components/InteractiveLogo';
 
@@ -20,6 +21,7 @@ import TeamProgress from './pages/mentor/TeamProgress';
 
 import StudentIdeasPage from './pages/student/StudentIdeasPage';
 import StudentProfile from './pages/student/StudentProfile';
+import StudentRegistrationPage from './pages/student/StudentRegistrationPage';
 import StudentTeamsPage from './pages/student/StudentTeamsPage';
 
 import IndustryProblemsPage from './pages/investor/IndustryProblemsPage';
@@ -76,6 +78,8 @@ function App() {
   const {
     session,
     userProfile,
+    studentProfile,
+    setStudentProfile,
     loading,
     authError,
     setAuthError,
@@ -83,6 +87,7 @@ function App() {
     completeProfile,
     assignRole,
     refreshProfile,
+    refreshStudentProfile,
     logout,
   } = useAuth();
 
@@ -91,6 +96,8 @@ function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isFadingOut, setIsFadingOut] = useState(false);
   const [minLoadElapsed, setMinLoadElapsed] = useState(false);
+  const [skippedStudentReg, setSkippedStudentReg] = useState(false);
+  const [showStudentOnboarding, setShowStudentOnboarding] = useState(false);
   const fadeTimerRef = useRef(null);
 
   useEffect(() => {
@@ -100,6 +107,28 @@ function App() {
     return () => clearTimeout(timer);
   }, []);
 
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+    const rafId = requestAnimationFrame(() => {
+      window.scrollTo(0, 0);
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [
+    activePage,
+    authView,
+    showStudentOnboarding,
+    needsProfileCompletion,
+    loading,
+    minLoadElapsed,
+    userProfile?.role,
+    studentProfile?.id,
+    skippedStudentReg,
+  ]);
+
   const navigateWithFade = useCallback((callback) => {
     if (fadeTimerRef.current) {
       clearTimeout(fadeTimerRef.current);
@@ -107,6 +136,7 @@ function App() {
     setIsFadingOut(true);
     fadeTimerRef.current = setTimeout(() => {
       callback();
+      window.scrollTo({ top: 0, behavior: 'instant' });
       setIsFadingOut(false);
     }, 200);
   }, []);
@@ -116,12 +146,14 @@ function App() {
       await logout();
       setAuthView('login');
       setActivePage('home');
+      setSkippedStudentReg(false);
+      setShowStudentOnboarding(false);
       setMobileMenuOpen(false);
     });
   };
 
   if (loading || !minLoadElapsed) {
-    return <GlobalLoader message="Loading Idea Lab Hub..." fullScreen />;
+    return <GlobalLoader message="Idea Lab Hub" fullScreen />;
   }
 
   if (needsProfileCompletion && session) {
@@ -221,14 +253,67 @@ function App() {
     );
   }
 
+  // Step 3: Student Registration Gate (with Skip option)
+  const studentCompletion =
+    normalizedRole === 'student'
+      ? getStudentProfileCompletion(studentProfile)
+      : { isComplete: true, percent: 100, missingFields: [] };
+
+  if (
+    normalizedRole === 'student' &&
+    ((!studentCompletion.isComplete && !skippedStudentReg) || showStudentOnboarding)
+  ) {
+    return (
+      <div key="student-onboarding" className={`${fadeClass} page-transition-enter`}>
+        <StudentRegistrationPage
+          userProfile={userProfile}
+          existingStudent={studentProfile}
+          onSuccess={(savedRow) => {
+            navigateWithFade(() => {
+              setStudentProfile(savedRow);
+              setSkippedStudentReg(false);
+              setShowStudentOnboarding(false);
+              setActivePage('home');
+            });
+          }}
+          onSkip={() => {
+            navigateWithFade(() => {
+              setSkippedStudentReg(true);
+              setShowStudentOnboarding(false);
+              setActivePage('home');
+            });
+          }}
+        />
+      </div>
+    );
+  }
+
   const roleConfig = ROLE_NAVIGATION[normalizedRole];
+  const dynamicRoleItems =
+    normalizedRole === 'student' && !studentCompletion.isComplete
+      ? [
+          ...roleConfig.items,
+          {
+            id: 'complete-profile',
+            label: `Complete Profile (${studentCompletion.percent}%)`,
+          },
+        ]
+      : roleConfig.items;
+
   const allowedIds = new Set([
-    ...roleConfig.items.map((item) => item.id),
+    ...dynamicRoleItems.map((item) => item.id),
     'settings',
   ]);
   const currentPage = allowedIds.has(activePage) ? activePage : 'home';
 
   const handleSelectNav = (id) => {
+    if (id === 'complete-profile') {
+      navigateWithFade(() => {
+        setShowStudentOnboarding(true);
+        setMobileMenuOpen(false);
+      });
+      return;
+    }
     if (id === currentPage) {
       setMobileMenuOpen(false);
       return;
@@ -268,7 +353,13 @@ function App() {
     if (normalizedRole === 'student') {
       if (currentPage === 'student-ideas') return <StudentIdeasPage />;
       if (currentPage === 'student-teams') return <StudentTeamsPage />;
-      return <StudentProfile userProfile={userProfile} />;
+      return (
+        <StudentProfile
+          userProfile={userProfile}
+          studentProfile={studentProfile}
+          onStudentSaved={(savedRow) => setStudentProfile(savedRow)}
+        />
+      );
     }
 
     // Strict Mentor-Only Interface
@@ -326,13 +417,12 @@ function App() {
         </div>
 
         <nav className="role-sidebar-nav">
-          {roleConfig.items.map((item) => (
+          {dynamicRoleItems.map((item) => (
             <button
               key={item.id}
               type="button"
-              className={`role-nav-btn${
-                currentPage === item.id ? ' role-nav-btn--active' : ''
-              }`}
+              className={`role-nav-btn${currentPage === item.id ? ' role-nav-btn--active' : ''
+                }`}
               onClick={() => handleSelectNav(item.id)}
               aria-current={currentPage === item.id ? 'page' : undefined}
             >
@@ -347,9 +437,8 @@ function App() {
           </div>
           <button
             type="button"
-            className={`role-nav-btn${
-              currentPage === 'settings' ? ' role-nav-btn--active' : ''
-            }`}
+            className={`role-nav-btn${currentPage === 'settings' ? ' role-nav-btn--active' : ''
+              }`}
             onClick={() => handleSelectNav('settings')}
             aria-current={currentPage === 'settings' ? 'page' : undefined}
           >
@@ -375,6 +464,31 @@ function App() {
         </div>
 
         <div key={currentPage} className={`role-shell-content ${fadeClass} page-transition-enter`}>
+          {normalizedRole === 'student' && !studentCompletion.isComplete && (
+            <div className="complete-profile-banner-wrap">
+              <div className="complete-profile-banner" role="region" aria-label="Complete profile reminder">
+                <div>
+                  <h3>
+                    Complete Your Student Profile
+                    <span className="complete-profile-progress">
+                      {studentCompletion.percent}% Done
+                    </span>
+                  </h3>
+                  <p>
+                    Missing: {studentCompletion.missingFields.join(', ')}. Complete
+                    your profile so teammates and mentors can discover you.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="student-reg-submit-btn"
+                  onClick={() => navigateWithFade(() => setShowStudentOnboarding(true))}
+                >
+                  Complete Profile →
+                </button>
+              </div>
+            </div>
+          )}
           {renderRolePage()}
         </div>
       </div>
