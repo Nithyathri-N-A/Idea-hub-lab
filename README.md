@@ -67,3 +67,29 @@ A centralized web platform where students can pitch innovative ideas, form skill
    ```bash
    npm run build
    ```
+
+---
+
+## Teammate Guidelines & Workflow
+
+### 1. Git Branching Rules
+- **Never push directly to `main`.**
+- Always pull the latest `main` before starting new work:
+  ```bash
+  git checkout main
+  git pull origin main
+  git checkout -b your-feature-branch
+  ```
+- Push your feature branch and open a **Pull Request** to merge into `main`.
+
+### 2. Where to Add Your Code
+- **Pages:** Put your `.jsx` pages inside `src/pages/<role>/` (`student/`, `mentor/`, `investor/`, `reviewer/`, `auth/`, or `shared/`).
+- **Styles:** Keep `.css` files separate from `src/pages/` — place page stylesheets in `src/styles/pages/` and component stylesheets in `src/styles/components/`.
+- **Supabase Queries:** Put database/API helper functions in `src/services/` and use the exact table & column names defined in `supabase/schema.sql`.
+
+### 3. UI & Component Standards
+- **Theme Colors:** Always use the global CSS variables from `src/styles/global.css` (`--color-primary` `#00b4d8`, `--color-primary-hover`, `--color-primary-bg`, etc.) instead of hardcoded colors.
+- **Logo:** Always use `<InteractiveLogo />` (`src/components/InteractiveLogo.jsx`) whenever displaying the website logo — do not use a static `<img>`.
+- **Loading States:** Always use `<GlobalLoader />` (`src/components/GlobalLoader.jsx`) for loading screens/sections instead of custom spinners.
+- **Role Isolation:** Register new role pages inside `ROLE_NAVIGATION` and `renderRolePage()` in `src/App.jsx` so each role (`student`, `mentor`, `investor`, `reviewer`) only sees its own workspace.
+- **Navigation:** The app uses a unified left sidebar (with **Settings / Logout** at the bottom) — do not add duplicate top navbars or duplicate sidebars inside individual pages.

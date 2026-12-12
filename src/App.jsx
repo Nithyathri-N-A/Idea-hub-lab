@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from './hooks/useAuth';
+import GlobalLoader from './components/GlobalLoader';
 import InteractiveLogo from './components/InteractiveLogo';
 
 import CompleteProfilePage from './pages/auth/CompleteProfilePage';
@@ -7,8 +8,8 @@ import LoginPage from './pages/auth/LoginPage';
 import RoleSelectionPage from './pages/auth/RoleSelectionPage';
 import SignupPage from './pages/auth/SignupPage';
 
-import DiscoverIdeasPage from './pages/shared/DiscoverIdeasPage';
 import SettingsPage from './pages/shared/SettingsPage';
+import StartupHomePage from './pages/shared/StartupHomePage';
 
 import AssignedProjects from './pages/mentor/AssignedProjects';
 import ContactTeams from './pages/mentor/ContactTeams';
@@ -85,24 +86,42 @@ function App() {
     logout,
   } = useAuth();
 
-  const [authView, setAuthView] = useState('login');
+  const [authView, setAuthView] = useState('startup');
   const [activePage, setActivePage] = useState('home');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isFadingOut, setIsFadingOut] = useState(false);
+  const [minLoadElapsed, setMinLoadElapsed] = useState(false);
+  const fadeTimerRef = useRef(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setMinLoadElapsed(true);
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const navigateWithFade = useCallback((callback) => {
+    if (fadeTimerRef.current) {
+      clearTimeout(fadeTimerRef.current);
+    }
+    setIsFadingOut(true);
+    fadeTimerRef.current = setTimeout(() => {
+      callback();
+      setIsFadingOut(false);
+    }, 200);
+  }, []);
 
   const handleLogout = async () => {
-    await logout();
-    setAuthView('login');
-    setActivePage('home');
-    setMobileMenuOpen(false);
+    navigateWithFade(async () => {
+      await logout();
+      setAuthView('login');
+      setActivePage('home');
+      setMobileMenuOpen(false);
+    });
   };
 
-  if (loading) {
-    return (
-      <div className="auth-loading-screen">
-        <div className="auth-spinner" />
-        <span>Loading Idea Lab Hub...</span>
-      </div>
-    );
+  if (loading || !minLoadElapsed) {
+    return <GlobalLoader message="Loading Idea Lab Hub..." fullScreen />;
   }
 
   if (needsProfileCompletion && session) {
@@ -116,42 +135,89 @@ function App() {
     );
   }
 
+  const fadeClass = `page-fade-shell${isFadingOut ? ' page-fade-shell--exiting' : ''}`;
+
   if (!session || !userProfile) {
+    if (authView === 'login') {
+      return (
+        <div key="auth-login" className={`${fadeClass} page-transition-enter`}>
+          <LoginPage
+            onSwitchToSignup={() =>
+              navigateWithFade(() => {
+                setAuthError('');
+                setAuthView('signup');
+              })
+            }
+            onBackToHome={() =>
+              navigateWithFade(() => {
+                setAuthError('');
+                setAuthView('startup');
+              })
+            }
+            externalError={authError}
+            clearExternalError={() => setAuthError('')}
+          />
+        </div>
+      );
+    }
+
     if (authView === 'signup') {
       return (
-        <SignupPage
-          onSwitchToLogin={() => {
-            setAuthError('');
-            setAuthView('login');
-          }}
-          onSignupSuccess={refreshProfile}
-        />
+        <div key="auth-signup" className={`${fadeClass} page-transition-enter`}>
+          <SignupPage
+            onSwitchToLogin={() =>
+              navigateWithFade(() => {
+                setAuthError('');
+                setAuthView('login');
+              })
+            }
+            onBackToHome={() =>
+              navigateWithFade(() => {
+                setAuthError('');
+                setAuthView('startup');
+              })
+            }
+            onSignupSuccess={refreshProfile}
+          />
+        </div>
       );
     }
 
     return (
-      <LoginPage
-        onSwitchToSignup={() => {
-          setAuthError('');
-          setAuthView('signup');
-        }}
-        externalError={authError}
-        clearExternalError={() => setAuthError('')}
-      />
+      <div key="public-startup" className={`${fadeClass} page-transition-enter`}>
+        <StartupHomePage
+          isAuthenticated={false}
+          onNavigateWithFade={navigateWithFade}
+          onOpenLogin={() =>
+            navigateWithFade(() => {
+              setAuthError('');
+              setAuthView('login');
+            })
+          }
+          onOpenSignup={() =>
+            navigateWithFade(() => {
+              setAuthError('');
+              setAuthView('signup');
+            })
+          }
+        />
+      </div>
     );
   }
 
   const normalizedRole = userProfile.role?.toLowerCase();
   if (!normalizedRole || !ROLE_NAVIGATION[normalizedRole]) {
     return (
-      <RoleSelectionPage
-        userName={userProfile.name}
-        onSelectRole={async (role) => {
-          await assignRole(role);
-          setActivePage('home');
-        }}
-        onLogout={handleLogout}
-      />
+      <div key="role-select" className={`${fadeClass} page-transition-enter`}>
+        <RoleSelectionPage
+          userName={userProfile.name}
+          onSelectRole={async (role) => {
+            await assignRole(role);
+            setActivePage('home');
+          }}
+          onLogout={handleLogout}
+        />
+      </div>
     );
   }
 
@@ -163,17 +229,27 @@ function App() {
   const currentPage = allowedIds.has(activePage) ? activePage : 'home';
 
   const handleSelectNav = (id) => {
-    setActivePage(id);
-    setMobileMenuOpen(false);
+    if (id === currentPage) {
+      setMobileMenuOpen(false);
+      return;
+    }
+    navigateWithFade(() => {
+      setActivePage(id);
+      setMobileMenuOpen(false);
+    });
   };
 
   const renderRolePage = () => {
     if (currentPage === 'home') {
       return (
-        <DiscoverIdeasPage
+        <StartupHomePage
+          isAuthenticated
           userRole={normalizedRole}
           userName={userProfile.name}
-          onOpenDashboard={() => setActivePage(roleConfig.defaultDashboard)}
+          onNavigateWithFade={navigateWithFade}
+          onOpenDashboard={() =>
+            navigateWithFade(() => setActivePage(roleConfig.defaultDashboard))
+          }
         />
       );
     }
@@ -298,7 +374,9 @@ function App() {
           </button>
         </div>
 
-        <div className="role-shell-content">{renderRolePage()}</div>
+        <div key={currentPage} className={`role-shell-content ${fadeClass} page-transition-enter`}>
+          {renderRolePage()}
+        </div>
       </div>
     </div>
   );

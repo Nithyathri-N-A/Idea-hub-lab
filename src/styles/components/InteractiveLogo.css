@@ -13,6 +13,11 @@
   cursor: pointer;
 }
 
+.ilogo-wrapper--xl .ilogo-stage {
+  width: clamp(240px, 30vw, 380px);
+  height: clamp(240px, 30vw, 380px);
+}
+
 .ilogo-wrapper--lg .ilogo-stage {
   width: clamp(190px, 24vw, 300px);
   height: clamp(190px, 24vw, 300px);
