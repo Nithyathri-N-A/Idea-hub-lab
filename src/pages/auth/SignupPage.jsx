@@ -17,7 +17,7 @@ import {
 } from '../../utils/authValidation';
 import '../../styles/pages/AuthPages.css';
 
-function SignupPage({ onSwitchToLogin, onSignupSuccess }) {
+function SignupPage({ onSwitchToLogin, onBackToHome, onSignupSuccess }) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -185,6 +185,16 @@ function SignupPage({ onSwitchToLogin, onSignupSuccess }) {
         </aside>
 
         <section className="auth-card">
+          {onBackToHome && (
+            <button
+              type="button"
+              className="auth-link-btn"
+              style={{ marginLeft: 0, marginBottom: '0.75rem', fontSize: '0.84rem' }}
+              onClick={onBackToHome}
+            >
+              ← Back to Home
+            </button>
+          )}
           <header className="auth-header">
             <h2 className="auth-heading">Create Your Account</h2>
             <p className="auth-subtitle">

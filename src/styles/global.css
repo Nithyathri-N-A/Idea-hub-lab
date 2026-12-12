@@ -52,3 +52,25 @@ body {
   color: var(--color-text-main);
   -webkit-font-smoothing: antialiased;
 }
+
+.page-fade-shell {
+  opacity: 1;
+  transition: opacity 0.22s ease;
+}
+
+.page-fade-shell--exiting {
+  opacity: 0;
+}
+
+.page-transition-enter {
+  animation: page-smooth-enter 0.34s ease-out both;
+}
+
+@keyframes page-smooth-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

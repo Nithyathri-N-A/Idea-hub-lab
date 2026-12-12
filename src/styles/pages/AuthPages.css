@@ -22,6 +22,7 @@
   align-items: center;
   text-align: center;
   padding: 1.5rem 1rem;
+  animation: auth-slide-in-left 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .auth-showcase-title {
@@ -110,6 +111,7 @@
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   padding: 2.25rem 2rem;
+  animation: auth-slide-in-right 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both;
 }
 
 .auth-header {
@@ -570,5 +572,27 @@
   }
   94% {
     transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes auth-slide-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-28px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes auth-slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
   }
 }
