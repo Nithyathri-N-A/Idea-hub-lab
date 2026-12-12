@@ -91,5 +91,6 @@ A centralized web platform where students can pitch innovative ideas, form skill
 - **Theme Colors:** Always use the global CSS variables from `src/styles/global.css` (`--color-primary` `#00b4d8`, `--color-primary-hover`, `--color-primary-bg`, etc.) instead of hardcoded colors.
 - **Logo:** Always use `<InteractiveLogo />` (`src/components/InteractiveLogo.jsx`) whenever displaying the website logo — do not use a static `<img>`.
 - **Loading States:** Always use `<GlobalLoader />` (`src/components/GlobalLoader.jsx`) for loading screens/sections instead of custom spinners.
+- **Dropdowns:** Always use `<CustomSelect />` (`src/components/CustomSelect.jsx`) instead of raw `<select>` elements for consistent themed dropdown menus.
 - **Role Isolation:** Register new role pages inside `ROLE_NAVIGATION` and `renderRolePage()` in `src/App.jsx` so each role (`student`, `mentor`, `investor`, `reviewer`) only sees its own workspace.
 - **Navigation:** The app uses a unified left sidebar (with **Settings / Logout** at the bottom) — do not add duplicate top navbars or duplicate sidebars inside individual pages.

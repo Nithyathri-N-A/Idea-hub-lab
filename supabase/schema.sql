@@ -175,3 +175,17 @@ WITH CHECK (true);
 CREATE POLICY "Allow users to update own profile"
 ON public.users FOR UPDATE
 USING (true);
+
+ALTER TABLE public.students ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Allow students read"
+ON public.students FOR SELECT
+USING (true);
+
+CREATE POLICY "Allow students insert"
+ON public.students FOR INSERT
+WITH CHECK (true);
+
+CREATE POLICY "Allow students update"
+ON public.students FOR UPDATE
+USING (true);

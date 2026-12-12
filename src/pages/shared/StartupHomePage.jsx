@@ -99,6 +99,12 @@ function StartupHomePage({
   const [scrolledPastHero, setScrolledPastHero] = useState(false);
   const [tabFadingOut, setTabFadingOut] = useState(false);
 
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [activeTab]);
+
   const switchTab = (nextTab) => {
     if (nextTab === activeTab) return;
     setTabFadingOut(true);

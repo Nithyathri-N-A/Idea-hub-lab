@@ -9,11 +9,13 @@ import {
   signOutUser,
   updateUserRole,
 } from '../services/authService';
+import { getStudentByUserId } from '../services/studentService';
 import { validateName, validatePhone } from '../utils/authValidation';
 
 export function useAuth() {
   const [session, setSession] = useState(null);
   const [userProfile, setUserProfile] = useState(null);
+  const [studentProfile, setStudentProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState('');
   const [needsProfileCompletion, setNeedsProfileCompletion] = useState(false);
@@ -38,6 +40,16 @@ export function useAuth() {
         clearPendingAuthState();
         setSession(currentSession);
         setUserProfile(existingProfile);
+        if (existingProfile.role?.toLowerCase() === 'student') {
+          try {
+            const studentRow = await getStudentByUserId(existingProfile.id);
+            setStudentProfile(studentRow);
+          } catch {
+            setStudentProfile(null);
+          }
+        } else {
+          setStudentProfile(null);
+        }
         setNeedsProfileCompletion(false);
         setAuthError('');
         setLoading(false);
@@ -147,13 +159,31 @@ export function useAuth() {
     }
     const updated = await updateUserRole(userProfile.id, role);
     setUserProfile(updated);
+    if (role === 'student') {
+      try {
+        const studentRow = await getStudentByUserId(updated.id);
+        setStudentProfile(studentRow);
+      } catch {
+        setStudentProfile(null);
+      }
+    } else {
+      setStudentProfile(null);
+    }
     return updated;
+  };
+
+  const refreshStudentProfile = async () => {
+    if (!userProfile?.id) return null;
+    const studentRow = await getStudentByUserId(userProfile.id);
+    setStudentProfile(studentRow);
+    return studentRow;
   };
 
   const logout = async () => {
     await signOutUser();
     setSession(null);
     setUserProfile(null);
+    setStudentProfile(null);
     setNeedsProfileCompletion(false);
     setAuthError('');
   };
@@ -161,6 +191,8 @@ export function useAuth() {
   return {
     session,
     userProfile,
+    studentProfile,
+    setStudentProfile,
     loading,
     authError,
     setAuthError,
@@ -168,6 +200,7 @@ export function useAuth() {
     completeProfile,
     assignRole,
     refreshProfile,
+    refreshStudentProfile,
     logout,
   };
 }

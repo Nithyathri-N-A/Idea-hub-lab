@@ -1,0 +1,269 @@
+.student-reg-page {
+  min-height: 100vh;
+  background: linear-gradient(135deg, #f0f9ff 0%, #e8f9fd 50%, #f8fafc 100%);
+  padding: 2.25rem 1.25rem 3.5rem;
+  display: flex;
+  justify-content: center;
+}
+
+.student-reg-container {
+  width: 100%;
+  max-width: 880px;
+}
+
+.student-reg-header {
+  text-align: center;
+  margin-bottom: 1.75rem;
+}
+
+.student-reg-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+}
+
+.student-reg-brand-name {
+  font-family: 'Fredoka', 'Nunito', sans-serif;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--color-primary);
+  letter-spacing: 0.04em;
+}
+
+.student-reg-badge {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--radius-full);
+  background: var(--color-primary-bg);
+  color: var(--color-primary-dark);
+  border: 1px solid var(--color-primary-subtle);
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.student-reg-header h1 {
+  font-size: 1.85rem;
+  font-weight: 800;
+  color: var(--color-text-main);
+  margin-bottom: 0.45rem;
+}
+
+.student-reg-header p {
+  font-size: 0.95rem;
+  color: var(--color-text-muted);
+  max-width: 600px;
+  margin: 0 auto;
+  line-height: 1.5;
+}
+
+.student-reg-card {
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  padding: 2rem;
+}
+
+.student-reg-alert {
+  padding: 0.78rem 1rem;
+  border-radius: var(--radius-md);
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 0.88rem;
+  font-weight: 500;
+  margin-bottom: 1.25rem;
+}
+
+.student-reg-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.student-reg-section-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--color-primary-dark);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.student-reg-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.student-reg-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.student-reg-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+}
+
+.student-reg-field label {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--color-text-main);
+}
+
+.student-reg-req {
+  color: var(--color-error);
+}
+
+.student-reg-field input,
+.student-reg-field select {
+  width: 100%;
+  padding: 0.68rem 0.9rem;
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-family: inherit;
+  font-size: 0.92rem;
+  color: var(--color-text-main);
+  background: var(--color-bg-surface);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.student-reg-field input:focus,
+.student-reg-field select:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-ring);
+}
+
+.student-reg-error {
+  font-size: 0.78rem;
+  color: var(--color-error);
+  font-weight: 500;
+}
+
+.student-reg-divider {
+  height: 1px;
+  background: var(--color-border);
+  margin: 0.35rem 0;
+}
+
+.student-reg-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.student-reg-skip-btn {
+  padding: 0.72rem 1.25rem;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--color-border);
+  background: var(--color-bg-page);
+  color: var(--color-text-muted);
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease;
+}
+
+.student-reg-skip-btn:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  color: var(--color-primary-dark);
+}
+
+.student-reg-submit-btn {
+  padding: 0.8rem 1.75rem;
+  border: none;
+  border-radius: var(--radius-md);
+  background: linear-gradient(
+    115deg,
+    var(--color-primary) 0%,
+    #22d3ee 45%,
+    #0096c7 80%,
+    var(--color-primary) 100%
+  );
+  background-size: 250% 100%;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 180, 216, 0.32);
+  animation: auth-gradient-flow 4.5s ease infinite;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.student-reg-submit-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(0, 180, 216, 0.45);
+}
+
+/* Complete Profile Reminder Banner inside Student Pages */
+.complete-profile-banner {
+  max-width: 1200px;
+  margin: 1.25rem auto 0;
+  padding: 1rem 1.35rem;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(120deg, #ffffff 0%, var(--color-primary-bg) 100%);
+  border: 1.5px solid var(--color-primary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.complete-profile-banner-wrap {
+  padding: 0 1.5rem;
+}
+
+.complete-profile-banner h3 {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-text-main);
+  margin-bottom: 0.2rem;
+}
+
+.complete-profile-banner p {
+  font-size: 0.86rem;
+  color: var(--color-text-muted);
+}
+
+.complete-profile-progress {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.14rem 0.55rem;
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+  color: #ffffff;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+@media (max-width: 760px) {
+  .student-reg-grid,
+  .student-reg-grid--3 {
+    grid-template-columns: 1fr;
+  }
+
+  .student-reg-card {
+    padding: 1.35rem;
+  }
+
+  .student-reg-actions {
+    flex-direction: column-reverse;
+  }
+
+  .student-reg-skip-btn,
+  .student-reg-submit-btn {
+    width: 100%;
+    text-align: center;
+  }
+}
