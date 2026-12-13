@@ -68,14 +68,17 @@ export function useAuth() {
       }
 
       // User does not exist in public.users yet
-      if (intent === 'login') {
+      const isGoogleProvider =
+        currentSession?.user?.app_metadata?.provider === 'google';
+
+      if (intent === 'login' || (isGoogleProvider && intent !== 'signup')) {
         // Came from Login page -> Continue with Google -> Account not found
         clearPendingAuthState();
         await supabase.auth.signOut();
         setSession(null);
         setUserProfile(null);
         setNeedsProfileCompletion(false);
-        setAuthError('Account not found. Please try signing up.');
+        setAuthError('User not found. Try signing up if you are a new user.');
         setLoading(false);
         return;
       }

@@ -108,6 +108,12 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (authError && (!session || !userProfile) && authView === 'startup') {
+      setAuthView('login');
+    }
+  }, [authError, session, userProfile, authView]);
+
+  useEffect(() => {
     window.scrollTo(0, 0);
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
