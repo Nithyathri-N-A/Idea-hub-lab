@@ -409,7 +409,7 @@ function App() {
 
     // Strict Reviewer-Only Interface
     if (normalizedRole === 'reviewer') {
-      return <ReviewerDashboard />;
+      return <ReviewerDashboard userProfile={userProfile} />;
     }
 
     return null;
