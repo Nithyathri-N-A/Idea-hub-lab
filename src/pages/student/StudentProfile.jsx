@@ -1,9 +1,12 @@
+
 import { useEffect, useMemo, useState } from 'react';
 
 import AcademicInfoCard from '../../components/AcademicInfoCard.jsx';
 import CustomSelect from '../../components/CustomSelect.jsx';
 import GlobalLoader from '../../components/GlobalLoader.jsx';
 import ProfileHeader from '../../components/ProfileHeader.jsx';
+import TagListCard from '../../components/TagListCard.jsx';
+
 import {
   ExternalLinkIcon,
   GitHubIcon,
@@ -16,6 +19,7 @@ import {
   isClickableUrl,
   validateStudentProfile,
 } from '../../utils/profileValidation.js';
+
 import '../../styles/pages/StudentProfile.css';
 
 const EMPTY_PROFILE = {
@@ -38,10 +42,15 @@ const EMPTY_PROFILE = {
 
 function textToArray(value) {
   if (!value) return [];
+
   return String(value)
     .split(',')
     .map((item) => item.trim())
     .filter(Boolean);
+}
+
+function arrayToText(items) {
+  return Array.isArray(items) ? items.join(', ') : '';
 }
 
 function yearToNumber(value) {
@@ -56,11 +65,12 @@ function numberToYear(value) {
     3: '3rd Year',
     4: '4th Year',
   };
+
   return years[Number(value)] || '';
 }
 
-function normalizeStr(val) {
-  return String(val ?? '').trim();
+function normalizeStr(value) {
+  return String(value ?? '').trim();
 }
 
 function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
@@ -82,6 +92,7 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
     async function hydrateProfile() {
       if (userProfile) {
         const sRow = studentProfile || {};
+
         const loaded = {
           ...EMPTY_PROFILE,
           id: sRow.id || null,
@@ -99,6 +110,7 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
             portfolio: sRow.portfolio || '',
           },
         };
+
         setUserRowId(userProfile.id);
         setStudentRowId(sRow.id || null);
         setProfile(loaded);
@@ -108,12 +120,15 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
       }
 
       setIsLoading(true);
+
       try {
         const {
           data: { user: authUser },
           error: authError,
         } = await supabase.auth.getUser();
+
         if (authError) throw authError;
+
         if (!authUser?.email) {
           throw new Error('Please log in again to load your profile.');
         }
@@ -123,6 +138,7 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
           .select('id, name, email')
           .eq('email', authUser.email.toLowerCase())
           .maybeSingle();
+
         if (userError) throw userError;
         if (!userRow) throw new Error('Account not found in users table.');
 
@@ -131,10 +147,12 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
           .select('*')
           .eq('user_id', userRow.id)
           .maybeSingle();
-        if (studentError) throw studentError;
 
+        if (studentError) throw studentError;
         if (cancelled) return;
+
         const sRow = studentRow || {};
+
         const loaded = {
           ...EMPTY_PROFILE,
           id: sRow.id || null,
@@ -152,6 +170,7 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
             portfolio: sRow.portfolio || '',
           },
         };
+
         setUserRowId(userRow.id);
         setStudentRowId(sRow.id || null);
         setProfile(loaded);
@@ -172,42 +191,74 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
     };
   }, [userProfile, studentProfile]);
 
-  // Compute exact changed fields compared to saved profile
   const changedFields = useMemo(() => {
     const changes = {};
+
     if (normalizeStr(formData.fullName) !== normalizeStr(profile.fullName)) {
       changes.fullName = normalizeStr(formData.fullName);
     }
-    if (normalizeStr(formData.usn).toUpperCase() !== normalizeStr(profile.usn).toUpperCase()) {
+
+    if (
+      normalizeStr(formData.usn).toUpperCase() !==
+      normalizeStr(profile.usn).toUpperCase()
+    ) {
       changes.usn = normalizeStr(formData.usn).toUpperCase();
     }
+
     if (normalizeStr(formData.city) !== normalizeStr(profile.city)) {
       changes.city = normalizeStr(formData.city);
     }
+
     if (normalizeStr(formData.college) !== normalizeStr(profile.college)) {
       changes.college = normalizeStr(formData.college);
     }
+
     if (normalizeStr(formData.branch) !== normalizeStr(profile.branch)) {
       changes.branch = normalizeStr(formData.branch);
     }
-    if (normalizeStr(formData.yearOfStudy) !== normalizeStr(profile.yearOfStudy)) {
+
+    if (
+      normalizeStr(formData.yearOfStudy) !==
+      normalizeStr(profile.yearOfStudy)
+    ) {
       changes.year_of_study = yearToNumber(formData.yearOfStudy);
     }
-    if (normalizeStr(formData.skillsText) !== normalizeStr(profile.skillsText)) {
+
+    if (
+      normalizeStr(formData.skillsText) !==
+      normalizeStr(profile.skillsText)
+    ) {
       changes.skills = normalizeStr(formData.skillsText) || null;
     }
-    if (normalizeStr(formData.interestsText) !== normalizeStr(profile.interestsText)) {
+
+    if (
+      normalizeStr(formData.interestsText) !==
+      normalizeStr(profile.interestsText)
+    ) {
       changes.interest = normalizeStr(formData.interestsText) || null;
     }
-    if (normalizeStr(formData.links.linkedin) !== normalizeStr(profile.links.linkedin)) {
+
+    if (
+      normalizeStr(formData.links.linkedin) !==
+      normalizeStr(profile.links.linkedin)
+    ) {
       changes.linkedin = normalizeStr(formData.links.linkedin) || null;
     }
-    if (normalizeStr(formData.links.github) !== normalizeStr(profile.links.github)) {
+
+    if (
+      normalizeStr(formData.links.github) !==
+      normalizeStr(profile.links.github)
+    ) {
       changes.github = normalizeStr(formData.links.github) || null;
     }
-    if (normalizeStr(formData.links.portfolio) !== normalizeStr(profile.links.portfolio)) {
+
+    if (
+      normalizeStr(formData.links.portfolio) !==
+      normalizeStr(profile.links.portfolio)
+    ) {
       changes.portfolio = normalizeStr(formData.links.portfolio) || null;
     }
+
     return changes;
   }, [formData, profile]);
 
@@ -218,6 +269,7 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
       ...profile,
       links: { ...profile.links },
     });
+
     setErrors({});
     setIsEditing(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -228,43 +280,54 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
       ...profile,
       links: { ...profile.links },
     });
+
     setErrors({});
     setIsEditing(false);
   };
 
   const handleFieldChange = (name, value) => {
-    setFormData((prev) => ({
-      ...prev,
+    setFormData((previous) => ({
+      ...previous,
       [name]: value,
     }));
-    setErrors((prev) => ({
-      ...prev,
+
+    setErrors((previous) => ({
+      ...previous,
       [name]: '',
     }));
   };
 
   const handleLinkChange = (event) => {
     const { name, value } = event.target;
-    setFormData((prev) => ({
-      ...prev,
+
+    setFormData((previous) => ({
+      ...previous,
       links: {
-        ...prev.links,
+        ...previous.links,
         [name]: value,
       },
     }));
-    setErrors((prev) => ({
-      ...prev,
+
+    setErrors((previous) => ({
+      ...previous,
       [name]: '',
     }));
   };
 
   const handleSaveProfile = async (event) => {
     event.preventDefault();
+
     if (!hasChanges) return;
 
     const validationErrors = validateStudentProfile(formData);
+
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
+      return;
+    }
+
+    if (!userRowId) {
+      setNotice('Your account could not be identified. Please log in again.');
       return;
     }
 
@@ -272,20 +335,20 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
     setNotice('');
 
     try {
-      // 1. Update users.name only if fullName changed
-      if (changedFields.fullName !== undefined && userRowId) {
+      if (changedFields.fullName !== undefined) {
         const { error: nameError } = await supabase
           .from('users')
           .update({ name: changedFields.fullName })
           .eq('id', userRowId);
+
         if (nameError) throw nameError;
       }
 
-      // 2. Build studentUpdates with ONLY changed columns
       const studentUpdates = { ...changedFields };
       delete studentUpdates.fullName;
 
       let savedStudentRow = null;
+
       if (Object.keys(studentUpdates).length > 0) {
         if (studentRowId) {
           const { data, error } = await supabase
@@ -294,6 +357,7 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
             .eq('id', studentRowId)
             .select('*')
             .single();
+
           if (error) throw error;
           savedStudentRow = data;
         } else {
@@ -302,7 +366,9 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
             .insert([{ user_id: userRowId, ...studentUpdates }])
             .select('*')
             .single();
+
           if (error) throw error;
+
           savedStudentRow = data;
           setStudentRowId(savedStudentRow.id);
         }
@@ -313,6 +379,8 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
         id: savedStudentRow?.id || profile.id,
         fullName: normalizeStr(formData.fullName),
         usn: normalizeStr(formData.usn).toUpperCase(),
+        skillsText: normalizeStr(formData.skillsText),
+        interestsText: normalizeStr(formData.interestsText),
         links: {
           linkedin: normalizeStr(formData.links.linkedin),
           github: normalizeStr(formData.links.github),
@@ -323,9 +391,11 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
       setProfile(updatedProfile);
       setFormData(updatedProfile);
       setIsEditing(false);
+
       if (savedStudentRow && onStudentSaved) {
         onStudentSaved(savedStudentRow);
       }
+
       setNotice('Profile changes saved successfully!');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (error) {
@@ -334,6 +404,66 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const saveTagList = async (field, items) => {
+    if (!studentRowId) {
+      setNotice('Student record not found. Please refresh the page.');
+      return;
+    }
+
+    const column = field === 'skills' ? 'skills' : 'interest';
+    const value = arrayToText(items);
+
+    setNotice('');
+
+    try {
+      const { data, error } = await supabase
+        .from('students')
+        .update({ [column]: value })
+        .eq('id', studentRowId)
+        .select('*')
+        .single();
+
+      if (error) throw error;
+
+      const updatedProfile = {
+        ...profile,
+        [field === 'skills' ? 'skillsText' : 'interestsText']: value,
+      };
+
+      setProfile(updatedProfile);
+      setFormData((previous) => ({
+        ...previous,
+        [field === 'skills' ? 'skillsText' : 'interestsText']: value,
+      }));
+
+      if (onStudentSaved) {
+        onStudentSaved(data);
+      }
+
+      setNotice(
+        `${field === 'skills' ? 'Skills' : 'Interests'} saved successfully!`
+      );
+    } catch (error) {
+      console.error(`Unable to save ${field}:`, error);
+      setNotice(`Unable to save ${field}: ${error.message}`);
+    }
+  };
+
+  const updateInterests = (items) => {
+    saveTagList('interests', items);
+  };
+
+  const updateSkills = (items) => {
+    saveTagList('skills', items);
+  };
+
+  const handlePhotoChange = (avatarUrl) => {
+    setProfile((previous) => ({
+      ...previous,
+      avatarUrl,
+    }));
   };
 
   const skillsList = textToArray(profile.skillsText);
@@ -373,9 +503,12 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
         {isLoading ? (
           <GlobalLoader message="Loading your profile" fullScreen={false} />
         ) : isEditing ? (
-          /* ================= EDIT MODE ================= */
           <div className="profile-page-content">
-            <form className="edit-profile-card" onSubmit={handleSaveProfile} noValidate>
+            <form
+              className="edit-profile-card"
+              onSubmit={handleSaveProfile}
+              noValidate
+            >
               <div className="section-heading">
                 <div>
                   <h2>Edit Student Profile</h2>
@@ -393,7 +526,9 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
                     id="edit-fullName"
                     type="text"
                     value={formData.fullName}
-                    onChange={(e) => handleFieldChange('fullName', e.target.value)}
+                    onChange={(event) =>
+                      handleFieldChange('fullName', event.target.value)
+                    }
                     disabled={isSaving}
                   />
                   {errors.fullName && (
@@ -407,10 +542,14 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
                     id="edit-usn"
                     type="text"
                     value={formData.usn}
-                    onChange={(e) => handleFieldChange('usn', e.target.value)}
+                    onChange={(event) =>
+                      handleFieldChange('usn', event.target.value)
+                    }
                     disabled={isSaving}
                   />
-                  {errors.usn && <span className="field-error">{errors.usn}</span>}
+                  {errors.usn && (
+                    <span className="field-error">{errors.usn}</span>
+                  )}
                 </div>
 
                 <div className="form-field">
@@ -419,7 +558,9 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
                     id="edit-college"
                     type="text"
                     value={formData.college}
-                    onChange={(e) => handleFieldChange('college', e.target.value)}
+                    onChange={(event) =>
+                      handleFieldChange('college', event.target.value)
+                    }
                     disabled={isSaving}
                   />
                   {errors.college && (
@@ -433,7 +574,9 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
                     id="edit-branch"
                     type="text"
                     value={formData.branch}
-                    onChange={(e) => handleFieldChange('branch', e.target.value)}
+                    onChange={(event) =>
+                      handleFieldChange('branch', event.target.value)
+                    }
                     disabled={isSaving}
                   />
                   {errors.branch && (
@@ -455,7 +598,9 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
                       '3rd Year',
                       '4th Year',
                     ]}
-                    onChange={(val) => handleFieldChange('yearOfStudy', val)}
+                    onChange={(value) =>
+                      handleFieldChange('yearOfStudy', value)
+                    }
                   />
                   {errors.yearOfStudy && (
                     <span className="field-error">{errors.yearOfStudy}</span>
@@ -468,7 +613,9 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
                     id="edit-city"
                     type="text"
                     value={formData.city}
-                    onChange={(e) => handleFieldChange('city', e.target.value)}
+                    onChange={(event) =>
+                      handleFieldChange('city', event.target.value)
+                    }
                     disabled={isSaving}
                   />
                   {errors.city && (
@@ -483,20 +630,24 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
                     type="text"
                     placeholder="e.g. React, Python, IoT"
                     value={formData.skillsText}
-                    onChange={(e) => handleFieldChange('skillsText', e.target.value)}
+                    onChange={(event) =>
+                      handleFieldChange('skillsText', event.target.value)
+                    }
                     disabled={isSaving}
                   />
                 </div>
 
                 <div className="form-field">
-                  <label htmlFor="edit-interests">Interests (comma-separated)</label>
+                  <label htmlFor="edit-interests">
+                    Interests (comma-separated)
+                  </label>
                   <input
                     id="edit-interests"
                     type="text"
                     placeholder="e.g. CleanTech, AI, HealthTech"
                     value={formData.interestsText}
-                    onChange={(e) =>
-                      handleFieldChange('interestsText', e.target.value)
+                    onChange={(event) =>
+                      handleFieldChange('interestsText', event.target.value)
                     }
                     disabled={isSaving}
                   />
@@ -565,6 +716,7 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
                 >
                   Cancel
                 </button>
+
                 <button
                   type="submit"
                   className="form-save-button"
@@ -576,7 +728,6 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
             </form>
           </div>
         ) : (
-          /* ================= VIEW MODE ================= */
           <div className="profile-page-content">
             <ProfileHeader
               fullName={profile.fullName}
@@ -584,9 +735,7 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
               avatarUrl={profile.avatarUrl}
               branch={profile.branch}
               college={profile.college}
-              onPhotoChange={(avatarUrl) =>
-                setProfile((prev) => ({ ...prev, avatarUrl }))
-              }
+              onPhotoChange={handlePhotoChange}
               onEditClick={openEditForm}
             />
 
@@ -598,6 +747,7 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
                     <p>Your university, branch, and location information.</p>
                   </div>
                 </div>
+
                 <AcademicInfoCard
                   usn={profile.usn}
                   college={profile.college}
@@ -607,48 +757,30 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
                 />
               </div>
 
-              <div className="profile-card">
-                <div className="section-heading">
-                  <div>
-                    <h2>Skills</h2>
-                    <p>Technical and creative skills on your profile.</p>
-                  </div>
-                </div>
-                <div className="tag-chip-list">
-                  {skillsList.length > 0 ? (
-                    skillsList.map((skill) => (
-                      <span key={skill} className="tag-chip is-skills">
-                        {skill}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="tag-empty-text">
-                      No skills added yet. Click Edit Profile to add skills.
-                    </span>
-                  )}
-                </div>
+              <div className="profile-card tags-card">
+                <TagListCard
+                  title="Areas of Interest"
+                  subtitle="Topics you're interested in"
+                  items={interestsList}
+                  onChange={updateInterests}
+                  variant="interests"
+                  placeholder="Add an interest..."
+                  emptyText="Add topics that interest you."
+                  compact
+                />
               </div>
 
-              <div className="profile-card">
-                <div className="section-heading">
-                  <div>
-                    <h2>Interests</h2>
-                    <p>Domains and innovation areas you explore.</p>
-                  </div>
-                </div>
-                <div className="tag-chip-list">
-                  {interestsList.length > 0 ? (
-                    interestsList.map((interest) => (
-                      <span key={interest} className="tag-chip is-interests">
-                        {interest}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="tag-empty-text">
-                      No interests added yet. Click Edit Profile to add interests.
-                    </span>
-                  )}
-                </div>
+              <div className="profile-card tags-card">
+                <TagListCard
+                  title="Skills"
+                  subtitle="Your technical and creative skills"
+                  items={skillsList}
+                  onChange={updateSkills}
+                  variant="skills"
+                  placeholder="Add a skill..."
+                  emptyText="Add skills you have learned."
+                  compact
+                />
               </div>
 
               <div className="profile-card academic-card">
@@ -658,13 +790,16 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
                     <p>Profiles shared with teammates and mentors.</p>
                   </div>
                 </div>
+
                 <div className="social-links-list">
                   {socialLinks.map(({ name, url, Icon }) => (
                     <div key={name} className="social-link-row">
                       <span className="social-link-icon">
                         <Icon size={18} />
                       </span>
+
                       <span className="social-link-name">{name}</span>
+
                       {isClickableUrl(url) ? (
                         <a href={url} target="_blank" rel="noreferrer">
                           <ExternalLinkIcon size={16} />
