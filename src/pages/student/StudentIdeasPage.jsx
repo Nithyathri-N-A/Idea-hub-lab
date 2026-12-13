@@ -1,199 +1,191 @@
+import { useEffect, useState } from 'react';
+import GlobalLoader from '../../components/GlobalLoader';
+import { fetchStudentIdeas } from '../../services/studentIdeasService';
+import IdeaDetailWorkspace from './IdeaDetailWorkspace';
+import IdeaSubmissionWizard from './IdeaSubmissionWizard';
+import '../../styles/pages/StudentIdeas.css';
 
-import { useCallback, useEffect, useState } from 'react';
-import { getMyIdeaReviews } from '../../services/ideasService';
-import '../../styles/pages/StudentIdeasPage.css';
-
-const getStatus = (status) => {
-  const value = String(status || 'PENDING').toUpperCase();
-
-  if (value === 'SELECTED') return 'SELECTED';
-  if (value === 'REJECTED') return 'REJECTED';
-
-  return 'PENDING';
-};
-
-function StudentIdeasPage() {
+function StudentIdeasPage({ userProfile, studentProfile, onCompleteProfile }) {
+  const [view, setView] = useState('list'); // 'list' | 'create' | 'detail'
   const [ideas, setIdeas] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [selectedIdea, setSelectedIdea] = useState(null);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const loadIdeas = useCallback(async () => {
-    try {
+  useEffect(() => {
+    let active = true;
+
+    async function load() {
+      if (!studentProfile?.id) {
+        setIdeas([]);
+        return;
+      }
+
       setLoading(true);
       setError('');
-
-      const data = await getMyIdeaReviews();
-      setIdeas(data || []);
-    } catch (err) {
-      console.error('Unable to load ideas:', err);
-      setError(
-        err.message || 'Unable to load your ideas. Please try again.'
-      );
-    } finally {
-      setLoading(false);
+      try {
+        const list = await fetchStudentIdeas(studentProfile.id);
+        if (active) setIdeas(list);
+      } catch (err) {
+        if (active) setError(err.message || 'Could not load your ideas.');
+      } finally {
+        if (active) setLoading(false);
+      }
     }
-  }, []);
 
-  useEffect(() => {
-    loadIdeas();
-  }, [loadIdeas]);
+    load();
+    return () => {
+      active = false;
+    };
+  }, [studentProfile?.id]);
 
-  const selectedCount = ideas.filter(
-    (idea) => getStatus(idea.review_status) === 'SELECTED'
-  ).length;
+  const handleIdeaSubmitted = async () => {
+    if (studentProfile?.id) {
+      const updated = await fetchStudentIdeas(studentProfile.id, true);
+      setIdeas(updated);
+    }
+    setView('list');
+    window.scrollTo(0, 0);
+  };
 
-  const pendingCount = ideas.filter(
-    (idea) => getStatus(idea.review_status) === 'PENDING'
-  ).length;
+  if (view === 'create') {
+    return (
+      <main className="sideas-page">
+        <IdeaSubmissionWizard
+          userProfile={userProfile}
+          studentProfile={studentProfile}
+          onCancel={() => setView('list')}
+          onSubmitted={handleIdeaSubmitted}
+        />
+      </main>
+    );
+  }
 
-  const rejectedCount = ideas.filter(
-    (idea) => getStatus(idea.review_status) === 'REJECTED'
-  ).length;
+  if (view === 'detail' && selectedIdea) {
+    return (
+      <main className="sideas-page">
+        <IdeaDetailWorkspace
+          idea={selectedIdea}
+          onBack={() => {
+            setSelectedIdea(null);
+            setView('list');
+          }}
+        />
+      </main>
+    );
+  }
 
   return (
-    <main className="student-ideas-page">
-      <header className="ideas-page-header">
+    <main className="sideas-page">
+      <section className="sideas-header-banner">
         <div>
-          <span className="ideas-eyebrow">STUDENT WORKSPACE</span>
-          <h1>My Idea Reviews</h1>
+          <span className="sideas-eyebrow">Student Workspace</span>
+          <h1>My Ideas</h1>
           <p>
-            Track the progress and review decisions of ideas submitted
-            by your teams.
+            View every idea you submitted as a team lead or member, or pitch a
+            new innovation.
           </p>
         </div>
 
         <button
-          className="ideas-refresh-button"
-          onClick={loadIdeas}
-          disabled={loading}
+          type="button"
+          className="sideas-primary-btn"
+          onClick={() => setView('create')}
+          disabled={!studentProfile?.id}
+          title={
+            studentProfile?.id
+              ? 'Submit a new idea'
+              : 'Complete your student profile first'
+          }
         >
-          {loading ? 'Refreshing...' : '↻ Refresh'}
+          + Submit a New Idea
         </button>
-      </header>
-
-      <section className="ideas-summary">
-        <div className="ideas-summary-card">
-          <span>Total Ideas</span>
-          <strong>{ideas.length}</strong>
-        </div>
-
-        <div className="ideas-summary-card pending-card">
-          <span>Pending</span>
-          <strong>{pendingCount}</strong>
-        </div>
-
-        <div className="ideas-summary-card selected-card">
-          <span>Selected</span>
-          <strong>{selectedCount}</strong>
-        </div>
-
-        <div className="ideas-summary-card rejected-card">
-          <span>Rejected</span>
-          <strong>{rejectedCount}</strong>
-        </div>
       </section>
 
-      <section className="ideas-list-section">
-        <div className="ideas-list-heading">
-          <h2>Submitted Ideas</h2>
-          <span>{ideas.length} idea(s)</span>
+      {error && (
+        <div className="sideas-alert" role="alert" style={{ marginBottom: '1rem' }}>
+          {error}
         </div>
+      )}
 
-        {loading && (
-          <div className="ideas-message">
-            Loading your submitted ideas...
-          </div>
-        )}
+      {!studentProfile?.id ? (
+        <section className="sideas-empty-card">
+          <h2>Complete Your Student Profile First</h2>
+          <p>
+            You need a student profile (USN &amp; academic details) before
+            creating a team and submitting ideas.
+          </p>
+          {onCompleteProfile && (
+            <button
+              type="button"
+              className="sideas-primary-btn"
+              onClick={onCompleteProfile}
+            >
+              Complete Profile →
+            </button>
+          )}
+        </section>
+      ) : loading ? (
+        <GlobalLoader message="Loading your ideas" fullScreen={false} />
+      ) : ideas.length === 0 ? (
+        <section className="sideas-empty-card">
+          <h2>No Ideas Submitted Yet</h2>
+          <p>
+            Start by forming a team (even for solo projects) and pitching your
+            first problem statement.
+          </p>
+          <button
+            type="button"
+            className="sideas-primary-btn"
+            onClick={() => setView('create')}
+          >
+            + Submit Your First Idea
+          </button>
+        </section>
+      ) : (
+        <section className="sideas-grid">
+          {ideas.map((idea) => {
+            const status = (idea.status || 'PENDING').toUpperCase();
+            const teamName = idea.teams?.team_name || 'Team';
+            const memberCount = idea.teams?.team_members?.length || 1;
 
-        {!loading && error && (
-          <div className="ideas-error">
-            <p>{error}</p>
-            <button onClick={loadIdeas}>Try Again</button>
-          </div>
-        )}
+            return (
+              <article key={idea.id} className="sideas-card">
+                <div className="sideas-card-top">
+                  <span className="sideas-team-pill">{teamName}</span>
+                  <span
+                    className={`sideas-status-pill sideas-status-pill--${status.toLowerCase()}`}
+                  >
+                    {status}
+                  </span>
+                </div>
 
-        {!loading && !error && ideas.length === 0 && (
-          <div className="ideas-empty-state">
-            <div className="ideas-empty-icon">💡</div>
-            <h3>No submitted ideas yet</h3>
-            <p>
-              Ideas submitted by your teams will appear here along
-              with their review status and reviewer feedback.
-            </p>
-          </div>
-        )}
+                <h3>{idea.title}</h3>
+                <p className="sideas-card-problem">
+                  {idea.problem || idea.description}
+                </p>
 
-        {!loading && !error && ideas.length > 0 && (
-          <div className="ideas-list">
-            {ideas.map((idea) => {
-              const status = getStatus(idea.review_status);
-
-              return (
-                <article className="idea-review-card" key={idea.id}>
-                  <div className="idea-card-top">
-                    <div>
-                      <span className="idea-team-name">
-                        {idea.team_name}
-                      </span>
-
-                      <h3>{idea.title}</h3>
-                    </div>
-
-                    <span className={`idea-status ${status.toLowerCase()}`}>
-                      {status}
-                    </span>
-                  </div>
-
-                  {idea.domain && (
-                    <span className="idea-domain">{idea.domain}</span>
-                  )}
-
-                  {idea.description && (
-                    <p className="idea-description">
-                      {idea.description}
-                    </p>
-                  )}
-
-                  <div className="idea-review-details">
-                    <div>
-                      <span className="detail-label">Review Status</span>
-                      <strong>{status}</strong>
-                    </div>
-
-                    <div>
-                      <span className="detail-label">Submitted On</span>
-                      <strong>
-                        {idea.created_at
-                          ? new Date(idea.created_at).toLocaleDateString()
-                          : 'Not available'}
-                      </strong>
-                    </div>
-
-                    <div>
-                      <span className="detail-label">Reviewed On</span>
-                      <strong>
-                        {idea.reviewed_at
-                          ? new Date(idea.reviewed_at).toLocaleDateString()
-                          : 'Awaiting review'}
-                      </strong>
-                    </div>
-                  </div>
-
-                  <div className="idea-remarks">
-                    <h4>Reviewer Remarks</h4>
-                    <p>
-                      {idea.remarks ||
-                        (status === 'PENDING'
-                          ? 'Your idea is waiting for review.'
-                          : 'No remarks have been provided.')}
-                    </p>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </section>
+                <div className="sideas-card-footer">
+                  <span>
+                    {memberCount} {memberCount === 1 ? 'Member' : 'Members'}
+                  </span>
+                  <button
+                    type="button"
+                    className="sideas-open-btn"
+                    onClick={() => {
+                      setSelectedIdea(idea);
+                      setView('detail');
+                      window.scrollTo(0, 0);
+                    }}
+                  >
+                    Open Phases →
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </section>
+      )}
     </main>
   );
 }

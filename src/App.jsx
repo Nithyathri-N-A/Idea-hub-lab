@@ -351,13 +351,24 @@ function App() {
 
     // Strict Student-Only Interface
     if (normalizedRole === 'student') {
-      if (currentPage === 'student-ideas') return <StudentIdeasPage />;
+      if (currentPage === 'student-ideas') {
+        return (
+          <StudentIdeasPage
+            userProfile={userProfile}
+            studentProfile={studentProfile}
+            onCompleteProfile={() =>
+              navigateWithFade(() => setShowStudentOnboarding(true))
+            }
+          />
+        );
+      }
       if (currentPage === 'student-teams') return <StudentTeamsPage />;
       return (
         <StudentProfile
           userProfile={userProfile}
           studentProfile={studentProfile}
           onStudentSaved={(savedRow) => setStudentProfile(savedRow)}
+          onUserUpdated={refreshProfile}
         />
       );
     }

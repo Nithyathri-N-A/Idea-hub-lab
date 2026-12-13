@@ -1,4 +1,4 @@
-
+import { getCached, invalidateCache, setCached } from './cacheService';
 import { supabase } from './supabaseClient';
 
 export const SHOWCASE_IDEAS = [
@@ -48,7 +48,24 @@ export const SHOWCASE_IDEAS = [
   },
 ];
 
-export async function fetchPublishedIdeas() {
+const IDEAS_CACHE_KEY = 'published_ideas';
+
+export function invalidateIdeasCache() {
+  invalidateCache(IDEAS_CACHE_KEY);
+}
+
+/**
+ * Fetch published ideas from public.ideas in Supabase, using cached results
+ * unless forceRefresh is true (or cache is empty).
+ */
+export async function fetchPublishedIdeas(forceRefresh = false) {
+  if (!forceRefresh) {
+    const cached = getCached(IDEAS_CACHE_KEY);
+    if (cached && cached.length > 0) {
+      return cached;
+    }
+  }
+
   try {
     const { data, error } = await supabase
       .from('ideas')
@@ -56,111 +73,99 @@ export async function fetchPublishedIdeas() {
       .eq('is_published', true)
       .order('created_at', { ascending: false });
 
-    if (error || !data || data.length === 0) {
-      return SHOWCASE_IDEAS;
-    }
+    const result =
+      error || !data || data.length === 0
+        ? SHOWCASE_IDEAS
+        : data.map((row, idx) => ({
+            ...row,
+            domain: row.domain || 'General Innovation',
+            companyTag:
+              row.status === 'SELECTED'
+                ? 'Reviewer & Industry Selected'
+                : 'Published Idea',
+            upvotes: 12 + idx * 3,
+          }));
 
-    return data.map((row, idx) => ({
-      ...row,
-      domain: row.domain || 'General Innovation',
-      companyTag:
-        row.status === 'SELECTED'
-          ? 'Reviewer & Industry Selected'
-          : 'Published Idea',
-      upvotes: 12 + idx * 3,
-    }));
+    setCached(IDEAS_CACHE_KEY, result);
+    return result;
   } catch {
     return SHOWCASE_IDEAS;
   }
 }
 
 export async function getMyIdeaReviews() {
-  try {
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
 
-    if (authError) throw authError;
-    if (!user?.email) throw new Error('No logged-in user found.');
+  if (authError) throw authError;
+  if (!user?.email) throw new Error('No logged-in user found.');
 
-    const { data: userRow, error: userError } = await supabase
-      .from('users')
-      .select('id')
-      .eq('email', user.email)
-      .single();
+  const { data: userRow, error: userError } = await supabase
+    .from('users')
+    .select('id')
+    .eq('email', user.email)
+    .single();
+  if (userError) throw userError;
 
-    if (userError) throw userError;
+  const { data: student, error: studentError } = await supabase
+    .from('students')
+    .select('id')
+    .eq('user_id', userRow.id)
+    .single();
+  if (studentError) throw studentError;
 
-    const { data: student, error: studentError } = await supabase
-      .from('students')
-      .select('id')
-      .eq('user_id', userRow.id)
-      .single();
+  const { data: memberships, error: membershipError } = await supabase
+    .from('team_members')
+    .select('team_id')
+    .eq('student_id', student.id);
+  if (membershipError) throw membershipError;
+  if (!memberships?.length) return [];
 
-    if (studentError) throw studentError;
+  const teamIds = [...new Set(memberships.map((item) => item.team_id))];
 
-    const { data: memberships, error: membershipError } = await supabase
-      .from('team_members')
-      .select('team_id')
-      .eq('student_id', student.id);
+  const { data: teams, error: teamsError } = await supabase
+    .from('teams')
+    .select('id, team_name')
+    .in('id', teamIds);
+  if (teamsError) throw teamsError;
 
-    if (membershipError) throw membershipError;
-    if (!memberships?.length) return [];
+  const { data: ideas, error: ideasError } = await supabase
+    .from('ideas')
+    .select('id, team_id, title, description, domain, status, created_at')
+    .in('team_id', teamIds)
+    .order('created_at', { ascending: false });
+  if (ideasError) throw ideasError;
+  if (!ideas?.length) return [];
 
-    const teamIds = [...new Set(memberships.map((item) => item.team_id))];
+  const ideaIds = ideas.map((idea) => idea.id);
+  const { data: reviews, error: reviewsError } = await supabase
+    .from('idea_reviews')
+    .select('idea_id, status, remarks, is_selected, reviewed_at')
+    .in('idea_id', ideaIds)
+    .order('reviewed_at', { ascending: false });
+  if (reviewsError) throw reviewsError;
 
-    const { data: teams, error: teamsError } = await supabase
-      .from('teams')
-      .select('id, team_name')
-      .in('id', teamIds);
-
-    if (teamsError) throw teamsError;
-
-    const { data: ideas, error: ideasError } = await supabase
-      .from('ideas')
-      .select('id, team_id, title, description, domain, status, created_at')
-      .in('team_id', teamIds)
-      .order('created_at', { ascending: false });
-
-    if (ideasError) throw ideasError;
-    if (!ideas?.length) return [];
-
-    const ideaIds = ideas.map((idea) => idea.id);
-
-    const { data: reviews, error: reviewsError } = await supabase
-      .from('idea_reviews')
-      .select('idea_id, status, remarks, is_selected, reviewed_at')
-      .in('idea_id', ideaIds)
-      .order('reviewed_at', { ascending: false });
-
-    if (reviewsError) throw reviewsError;
-
-    const latestReviews = new Map();
-
-    for (const review of reviews || []) {
-      if (!latestReviews.has(review.idea_id)) {
-        latestReviews.set(review.idea_id, review);
-      }
+  const latestReviews = new Map();
+  for (const review of reviews || []) {
+    if (!latestReviews.has(review.idea_id)) {
+      latestReviews.set(review.idea_id, review);
     }
-
-    const teamNames = new Map(
-      (teams || []).map((team) => [team.id, team.team_name])
-    );
-
-    return ideas.map((idea) => {
-      const review = latestReviews.get(idea.id);
-
-      return {
-        ...idea,
-        team_name: teamNames.get(idea.team_id) || 'Team',
-        review_status: review?.status || idea.status || 'PENDING',
-        remarks: review?.remarks || '',
-        reviewed_at: review?.reviewed_at || null,
-      };
-    });
-  } catch (error) {
-    console.error('Error fetching student idea reviews:', error);
-    throw error;
   }
+
+  const teamNames = new Map(
+    (teams || []).map((team) => [team.id, team.team_name])
+  );
+
+  return ideas.map((idea) => {
+    const review = latestReviews.get(idea.id);
+    return {
+      ...idea,
+      team_name: teamNames.get(idea.team_id) || 'Team',
+      review_status: review?.status || idea.status || 'PENDING',
+      remarks: review?.remarks || '',
+      reviewed_at: review?.reviewed_at || null,
+    };
+  });
 }

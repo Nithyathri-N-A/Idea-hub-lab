@@ -27,7 +27,7 @@ function ProfileHeader({
     try {
       setPhotoError('');
       const dataUrl = await readImageFileAsDataUrl(file);
-      onPhotoChange(dataUrl);
+      await onPhotoChange(dataUrl, file);
     } catch (error) {
       setPhotoError(error.message);
     }
@@ -55,16 +55,6 @@ function ProfileHeader({
                 <UserIcon size={48} />
               </div>
             )}
-
-            <button
-              type="button"
-              className="profile-avatar-upload-badge"
-              onClick={() => fileInputRef.current?.click()}
-              title={avatarUrl ? 'Change profile photo' : 'Upload profile photo'}
-              aria-label={avatarUrl ? 'Change profile photo' : 'Upload profile photo'}
-            >
-              <CameraIcon size={16} />
-            </button>
 
             <input
               ref={fileInputRef}
