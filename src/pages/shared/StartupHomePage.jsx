@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
 import BrandTitle from '../../components/BrandTitle';
 import InteractiveLogo from '../../components/InteractiveLogo';
-import { fetchPublishedIdeas, SHOWCASE_IDEAS } from '../../services/ideasService';
+import {
+  fetchPublishedIdeas,
+  getCachedPublishedIdeas,
+  SHOWCASE_IDEAS,
+} from '../../services/ideasService';
 import '../../styles/pages/StartupHomePage.css';
 
 const ROLE_SHOWCASES = [
@@ -116,7 +120,9 @@ function StartupHomePage({
   };
 
   const tabFadeClass = `page-fade-shell${tabFadingOut ? ' page-fade-shell--exiting' : ''}`;
-  const [ideas, setIdeas] = useState(SHOWCASE_IDEAS);
+  const [ideas, setIdeas] = useState(
+    () => getCachedPublishedIdeas() || SHOWCASE_IDEAS
+  );
   const [selectedDomain, setSelectedDomain] = useState('All');
   const [upvotedIds, setUpvotedIds] = useState([]);
   const [loginPromptIdeaId, setLoginPromptIdeaId] = useState(null);

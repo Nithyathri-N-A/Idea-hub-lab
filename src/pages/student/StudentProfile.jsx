@@ -20,6 +20,7 @@ import {
   isClickableUrl,
   validateStudentProfile,
 } from '../../utils/profileValidation.js';
+import '../../components/TagListCard.css';
 import '../../styles/pages/StudentProfile.css';
 
 const EMPTY_PROFILE = {
@@ -392,15 +393,6 @@ function StudentProfile({
   return (
     <div className="dashboard-layout">
       <div className="dashboard-main">
-        <header className="dashboard-topbar">
-          <div>
-            <p className="topbar-eyebrow">Student Innovation Hub</p>
-            <h1 className="topbar-title">
-              {isEditing ? 'Edit Profile' : 'My Profile'}
-            </h1>
-          </div>
-        </header>
-
         {notice && (
           <div className="dashboard-notice" role="status">
             <span>{notice}</span>

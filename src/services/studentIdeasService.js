@@ -5,6 +5,10 @@ function ideasCacheKey(studentId) {
   return `student_ideas_${studentId}`;
 }
 
+export function getCachedStudentIdeas(studentId) {
+  return studentId ? getCached(ideasCacheKey(studentId)) : null;
+}
+
 export function invalidateStudentIdeasCache(studentId) {
   if (studentId) {
     invalidateCache(ideasCacheKey(studentId));
@@ -12,7 +16,7 @@ export function invalidateStudentIdeasCache(studentId) {
 }
 
 /**
- * Look up a registered student by email for adding as a team member.
+ * Look up a registered student by email for team invitations.
  */
 export async function lookupStudentByEmail(email) {
   const normalized = email.trim().toLowerCase();
@@ -62,28 +66,38 @@ export async function lookupStudentByEmail(email) {
 }
 
 /**
- * Fetch all ideas where the student is a member or lead of the idea's team.
+ * Fetch all ideas where the student is an accepted member or lead of the idea's team.
  */
-export async function fetchStudentIdeas(studentId, forceRefresh = false) {
+export async function fetchStudentIdeas(studentId) {
   if (!studentId) return [];
 
   const cacheKey = ideasCacheKey(studentId);
-  if (!forceRefresh) {
-    const cached = getCached(cacheKey);
-    if (cached) return cached;
-  }
 
-  const { data: memberships, error: memErr } = await supabase
-    .from('team_members')
-    .select('team_id, member_role')
-    .eq('student_id', studentId);
+  const [
+    { data: memberships, error: memErr },
+    { data: ledTeams, error: leadErr },
+  ] = await Promise.all([
+    supabase
+      .from('team_members')
+      .select('team_id, member_role')
+      .eq('student_id', studentId),
+    supabase.from('teams').select('id').eq('lead_id', studentId),
+  ]);
 
   if (memErr) {
     throw new Error(memErr.message || 'Failed to load your team memberships.');
   }
+  if (leadErr) {
+    throw new Error(leadErr.message || 'Failed to load your led teams.');
+  }
 
   const teamIds = Array.from(
-    new Set((memberships || []).map((m) => m.team_id).filter(Boolean))
+    new Set(
+      [
+        ...(memberships || []).map((m) => m.team_id),
+        ...(ledTeams || []).map((t) => t.id),
+      ].filter(Boolean)
+    )
   );
 
   if (teamIds.length === 0) {
@@ -102,8 +116,11 @@ export async function fetchStudentIdeas(studentId, forceRefresh = false) {
       solution,
       domain,
       status,
+      is_submitted,
+      is_reviewed,
       is_published,
       created_at,
+      updated_at,
       teams:team_id (
         id,
         team_name,
@@ -112,6 +129,22 @@ export async function fetchStudentIdeas(studentId, forceRefresh = false) {
           id,
           student_id,
           member_role,
+          students (
+            id,
+            usn,
+            users (
+              id,
+              name,
+              email
+            )
+          )
+        ),
+        join_requests (
+          id,
+          student_id,
+          status,
+          is_accepted,
+          created_at,
           students (
             id,
             usn,
@@ -150,7 +183,8 @@ export async function fetchStudentIdeas(studentId, forceRefresh = false) {
 }
 
 /**
- * Create a team, attach lead + members, create the idea, and link teams.idea_id.
+ * Create a team (with lead in team_members), send invitations to other members
+ * via join_requests (PENDING), create the idea, and save Drive links.
  */
 export async function submitNewIdeaWithTeam({
   leadStudentId,
@@ -184,31 +218,42 @@ export async function submitNewIdeaWithTeam({
     throw new Error(teamErr.message || 'Failed to create team.');
   }
 
-  // 2. Insert lead + additional members into team_members
-  const memberRows = [
-    {
-      team_id: teamRow.id,
-      student_id: leadStudentId,
-      member_role: 'Team Lead',
-    },
-    ...members
-      .filter((m) => m.studentId !== leadStudentId)
-      .map((m) => ({
-        team_id: teamRow.id,
-        student_id: m.studentId,
-        member_role: 'Member',
-      })),
-  ];
-
-  const { error: membersErr } = await supabase
+  // 2. Insert ONLY Team Lead into team_members immediately
+  const { error: leadMemberErr } = await supabase
     .from('team_members')
-    .insert(memberRows);
+    .insert([
+      {
+        team_id: teamRow.id,
+        student_id: leadStudentId,
+        member_role: 'Team Lead',
+      },
+    ]);
 
-  if (membersErr) {
-    throw new Error(membersErr.message || 'Failed to add team members.');
+  if (leadMemberErr) {
+    throw new Error(leadMemberErr.message || 'Failed to register team lead.');
   }
 
-  // 3. Insert idea with all required fields
+  // 3. Send invitations to additional members via join_requests (PENDING)
+  const invitedRows = members
+    .filter((m) => m.studentId !== leadStudentId)
+    .map((m) => ({
+      team_id: teamRow.id,
+      student_id: m.studentId,
+      status: 'PENDING',
+      is_accepted: false,
+    }));
+
+  if (invitedRows.length > 0) {
+    const { error: inviteErr } = await supabase
+      .from('join_requests')
+      .insert(invitedRows);
+
+    if (inviteErr) {
+      throw new Error(inviteErr.message || 'Failed to send team invitations.');
+    }
+  }
+
+  // 4. Insert idea
   const { data: ideaRow, error: ideaErr } = await supabase
     .from('ideas')
     .insert([
@@ -230,7 +275,7 @@ export async function submitNewIdeaWithTeam({
     throw new Error(ideaErr.message || 'Failed to save idea.');
   }
 
-  // 4. Save Drive links into idea_attachments
+  // 5. Save Drive links into idea_attachments
   const attachmentRows = [];
   if (pptDriveUrl?.trim()) {
     attachmentRows.push({
@@ -259,15 +304,559 @@ export async function submitNewIdeaWithTeam({
     }
   }
 
-  // 5. Link teams.idea_id -> ideaRow.id
+  // 6. Link teams.idea_id -> ideaRow.id
   await supabase
     .from('teams')
     .update({ idea_id: ideaRow.id })
     .eq('id', teamRow.id);
 
-  // Invalidate cache for lead & members
   invalidateStudentIdeasCache(leadStudentId);
-  members.forEach((m) => invalidateStudentIdeasCache(m.studentId));
-
   return ideaRow;
+}
+
+/**
+ * Fetch pending invitations and active teams for a student (StudentTeamsPage).
+ */
+export async function fetchStudentTeamsAndInvites(studentId) {
+  if (!studentId) return { invitations: [], teams: [] };
+
+  const [
+    { data: invites, error: invErr },
+    { data: memberships, error: memErr },
+  ] = await Promise.all([
+    supabase
+      .from('join_requests')
+      .select(`
+        id,
+        team_id,
+        status,
+        is_accepted,
+        created_at,
+        teams:team_id (
+          id,
+          team_name,
+          lead_id,
+          ideas:idea_id (
+            id,
+            title,
+            domain,
+            problem
+          ),
+          lead:lead_id (
+            id,
+            usn,
+            users (
+              id,
+              name,
+              email
+            )
+          )
+        )
+      `)
+      .eq('student_id', studentId)
+      .eq('status', 'PENDING')
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('team_members')
+      .select(`
+        id,
+        member_role,
+        joined_at,
+        teams:team_id (
+          id,
+          team_name,
+          ideas:idea_id (
+            id,
+            title,
+            domain,
+            status
+          )
+        )
+      `)
+      .eq('student_id', studentId)
+      .order('joined_at', { ascending: false }),
+  ]);
+
+  if (invErr) throw new Error(invErr.message || 'Failed to load invitations.');
+  if (memErr) throw new Error(memErr.message || 'Failed to load your teams.');
+
+  return {
+    invitations: invites || [],
+    teams: memberships || [],
+  };
+}
+
+/**
+ * Accept or reject a team invitation.
+ * Accepting marks join_requests ACCEPTED and inserts the student into team_members.
+ */
+export async function respondToTeamInvitation({
+  requestId,
+  teamId,
+  studentId,
+  accept,
+}) {
+  if (accept) {
+    const { error: updErr } = await supabase
+      .from('join_requests')
+      .update({ status: 'ACCEPTED', is_accepted: true })
+      .eq('id', requestId);
+
+    if (updErr) throw new Error(updErr.message || 'Failed to accept invitation.');
+
+    const { error: memErr } = await supabase
+      .from('team_members')
+      .insert([
+        {
+          team_id: teamId,
+          student_id: studentId,
+          member_role: 'Member',
+        },
+      ]);
+
+    // Ignore duplicate key if already a member
+    if (memErr && !memErr.message?.toLowerCase().includes('duplicate')) {
+      throw new Error(memErr.message || 'Failed to add you to the team.');
+    }
+
+    invalidateStudentIdeasCache(studentId);
+  } else {
+    const { error: rejErr } = await supabase
+      .from('join_requests')
+      .update({ status: 'REJECTED', is_accepted: false })
+      .eq('id', requestId);
+
+    if (rejErr) throw new Error(rejErr.message || 'Failed to reject invitation.');
+    invalidateStudentIdeasCache(studentId);
+  }
+}
+
+/**
+ * Reinvite a student whose invitation was rejected.
+ */
+export async function reinviteTeamMember(requestId, leadStudentId) {
+  const { error } = await supabase
+    .from('join_requests')
+    .update({ status: 'PENDING', is_accepted: false })
+    .eq('id', requestId);
+
+  if (error) throw new Error(error.message || 'Failed to reinvite member.');
+  invalidateStudentIdeasCache(leadStudentId);
+}
+
+/**
+ * Remove a pending or rejected invitation from a team.
+ */
+export async function removeTeamInvitation(requestId, leadStudentId) {
+  const { error } = await supabase
+    .from('join_requests')
+    .delete()
+    .eq('id', requestId);
+
+  if (error) throw new Error(error.message || 'Failed to remove invitation.');
+  invalidateStudentIdeasCache(leadStudentId);
+}
+
+/**
+ * Invite a new member by email to an existing team.
+ */
+export async function inviteMemberToExistingTeam({
+  teamId,
+  email,
+  leadStudentId,
+}) {
+  const studentInfo = await lookupStudentByEmail(email);
+
+  if (studentInfo.studentId === leadStudentId) {
+    throw new Error('You are already the Team Lead.');
+  }
+
+  const { data: existingMember } = await supabase
+    .from('team_members')
+    .select('id')
+    .eq('team_id', teamId)
+    .eq('student_id', studentInfo.studentId)
+    .maybeSingle();
+
+  if (existingMember) {
+    throw new Error('This student is already an accepted member of your team.');
+  }
+
+  const { data: existingInvite } = await supabase
+    .from('join_requests')
+    .select('id, status')
+    .eq('team_id', teamId)
+    .eq('student_id', studentInfo.studentId)
+    .maybeSingle();
+
+  if (existingInvite) {
+    if (existingInvite.status === 'PENDING') {
+      throw new Error('An invitation is already pending for this student.');
+    }
+    const { error: updErr } = await supabase
+      .from('join_requests')
+      .update({ status: 'PENDING', is_accepted: false })
+      .eq('id', existingInvite.id);
+    if (updErr) throw new Error(updErr.message);
+  } else {
+    const { error: insErr } = await supabase.from('join_requests').insert([
+      {
+        team_id: teamId,
+        student_id: studentInfo.studentId,
+        status: 'PENDING',
+        is_accepted: false,
+      },
+    ]);
+    if (insErr) throw new Error(insErr.message || 'Failed to send invitation.');
+  }
+
+  invalidateStudentIdeasCache(leadStudentId);
+  return studentInfo;
+}
+
+/**
+ * Verify that the idea is not yet reviewed (locked) and that the caller is Team Lead.
+ */
+async function assertEditableByLead(ideaId, leadStudentId) {
+  const { data: ideaRow, error: ideaErr } = await supabase
+    .from('ideas')
+    .select('id, team_id, is_reviewed, teams:team_id ( id, lead_id )')
+    .eq('id', ideaId)
+    .maybeSingle();
+
+  if (ideaErr) {
+    throw new Error(ideaErr.message || 'Failed to verify idea permissions.');
+  }
+  if (!ideaRow) {
+    throw new Error('Idea not found.');
+  }
+  if (ideaRow.is_reviewed) {
+    throw new Error('This idea has already been reviewed and cannot be edited.');
+  }
+  if (ideaRow.teams?.lead_id && ideaRow.teams.lead_id !== leadStudentId) {
+    throw new Error('Only the Team Lead can edit or submit this idea.');
+  }
+  return ideaRow;
+}
+
+/**
+ * Step 1 Save: Create a new team, register Team Lead, send invitations via join_requests,
+ * and create an initial DRAFT idea row so all team members can access it.
+ */
+export async function createDraftTeamAndIdea({
+  teamName,
+  members = [],
+  leadStudentId,
+}) {
+  if (!leadStudentId) {
+    throw new Error('Please complete your student profile before creating a team.');
+  }
+  if (!teamName?.trim()) {
+    throw new Error('Team Name is required.');
+  }
+
+  const { data: teamRow, error: teamErr } = await supabase
+    .from('teams')
+    .insert([{ team_name: teamName.trim(), lead_id: leadStudentId }])
+    .select()
+    .single();
+
+  if (teamErr) {
+    throw new Error(teamErr.message || 'Failed to create team.');
+  }
+
+  const { error: leadMemberErr } = await supabase.from('team_members').insert([
+    {
+      team_id: teamRow.id,
+      student_id: leadStudentId,
+      member_role: 'Team Lead',
+    },
+  ]);
+
+  if (leadMemberErr) {
+    throw new Error(leadMemberErr.message || 'Failed to register team lead.');
+  }
+
+  const invitedRows = members
+    .filter((m) => m.studentId !== leadStudentId)
+    .map((m) => ({
+      team_id: teamRow.id,
+      student_id: m.studentId,
+      status: 'PENDING',
+      is_accepted: false,
+    }));
+
+  if (invitedRows.length > 0) {
+    const { error: inviteErr } = await supabase
+      .from('join_requests')
+      .insert(invitedRows);
+    if (inviteErr) {
+      throw new Error(inviteErr.message || 'Failed to send team invitations.');
+    }
+  }
+
+  const { data: ideaRow, error: ideaErr } = await supabase
+    .from('ideas')
+    .insert([
+      {
+        team_id: teamRow.id,
+        title: 'Untitled Draft Idea',
+        domain: '',
+        problem: '',
+        description: '',
+        solution: '',
+        status: 'DRAFT',
+        is_submitted: false,
+        is_reviewed: false,
+        is_published: false,
+      },
+    ])
+    .select()
+    .single();
+
+  if (ideaErr) {
+    throw new Error(ideaErr.message || 'Failed to create draft idea.');
+  }
+
+  await supabase
+    .from('teams')
+    .update({ idea_id: ideaRow.id })
+    .eq('id', teamRow.id);
+
+  invalidateStudentIdeasCache(leadStudentId);
+  return { team: teamRow, idea: ideaRow };
+}
+
+/**
+ * Update team name (Team Lead only, before review is complete).
+ */
+export async function updateTeamName({
+  ideaId,
+  teamId,
+  teamName,
+  leadStudentId,
+}) {
+  if (!teamName?.trim()) {
+    throw new Error('Team Name cannot be empty.');
+  }
+  await assertEditableByLead(ideaId, leadStudentId);
+
+  const { error } = await supabase
+    .from('teams')
+    .update({ team_name: teamName.trim() })
+    .eq('id', teamId);
+
+  if (error) {
+    throw new Error(error.message || 'Failed to update team name.');
+  }
+  await supabase
+    .from('ideas')
+    .update({ updated_at: new Date().toISOString() })
+    .eq('id', ideaId);
+  invalidateStudentIdeasCache(leadStudentId);
+}
+
+/**
+ * Remove an accepted member from a team (Team Lead only, before review is complete).
+ */
+export async function removeAcceptedTeamMember({
+  ideaId,
+  teamId,
+  memberStudentId,
+  leadStudentId,
+}) {
+  if (memberStudentId === leadStudentId) {
+    throw new Error('Team Lead cannot be removed from the team.');
+  }
+  await assertEditableByLead(ideaId, leadStudentId);
+
+  const { error: memErr } = await supabase
+    .from('team_members')
+    .delete()
+    .eq('team_id', teamId)
+    .eq('student_id', memberStudentId);
+
+  if (memErr) {
+    throw new Error(memErr.message || 'Failed to remove team member.');
+  }
+
+  await supabase
+    .from('join_requests')
+    .delete()
+    .eq('team_id', teamId)
+    .eq('student_id', memberStudentId);
+
+  invalidateStudentIdeasCache(leadStudentId);
+}
+
+/**
+ * Step 2 Save: Update idea title, domain, problem, description, and solution.
+ */
+export async function saveIdeaDetailsStep({
+  ideaId,
+  leadStudentId,
+  title,
+  domain,
+  problem,
+  description,
+  solution,
+}) {
+  await assertEditableByLead(ideaId, leadStudentId);
+
+  const { data, error } = await supabase
+    .from('ideas')
+    .update({
+      title: (title || '').trim() || 'Untitled Draft Idea',
+      domain: (domain || '').trim(),
+      problem: (problem || '').trim(),
+      description: (description || '').trim(),
+      solution: (solution || '').trim(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', ideaId)
+    .select()
+    .single();
+
+  if (error) {
+    throw new Error(error.message || 'Failed to save idea details.');
+  }
+  invalidateStudentIdeasCache(leadStudentId);
+  return data;
+}
+
+/**
+ * Step 3 Save: Upsert/replace Drive links in idea_attachments for an idea.
+ */
+export async function saveIdeaAttachmentsStep({
+  ideaId,
+  leadStudentId,
+  pptDriveUrl,
+  videoDriveUrl,
+}) {
+  await assertEditableByLead(ideaId, leadStudentId);
+
+  const syncAttachment = async (fileType, url) => {
+    const trimmed = (url || '').trim();
+    await supabase
+      .from('idea_attachments')
+      .delete()
+      .eq('idea_id', ideaId)
+      .eq('file_type', fileType);
+
+    if (trimmed) {
+      const { error } = await supabase.from('idea_attachments').insert([
+        {
+          idea_id: ideaId,
+          file_url: trimmed,
+          file_type: fileType,
+        },
+      ]);
+      if (error) {
+        throw new Error(error.message || `Failed to save ${fileType} link.`);
+      }
+    }
+  };
+
+  await syncAttachment('PPT_PDF', pptDriveUrl);
+  await syncAttachment('EXPLAINER_VIDEO', videoDriveUrl);
+  await supabase
+    .from('ideas')
+    .update({ updated_at: new Date().toISOString() })
+    .eq('id', ideaId);
+  invalidateStudentIdeasCache(leadStudentId);
+}
+
+/**
+ * Final Submit: Marks the draft idea as submitted (is_submitted = true, status = 'PENDING')
+ * so reviewers can fetch it. Only allowed for Team Lead before review is complete.
+ */
+export async function submitDraftIdea({ ideaId, leadStudentId }) {
+  await assertEditableByLead(ideaId, leadStudentId);
+
+  const { data: ideaRow, error: fetchErr } = await supabase
+    .from('ideas')
+    .select(`
+      id,
+      title,
+      domain,
+      problem,
+      description,
+      solution,
+      is_reviewed,
+      teams:team_id ( team_name ),
+      idea_attachments ( file_type, file_url )
+    `)
+    .eq('id', ideaId)
+    .single();
+
+  if (fetchErr || !ideaRow) {
+    throw new Error(fetchErr?.message || 'Could not load idea for submission.');
+  }
+  if (!ideaRow.teams?.team_name?.trim()) {
+    throw new Error('Team Name is required before submitting.');
+  }
+  if (!ideaRow.title?.trim() || ideaRow.title === 'Untitled Draft Idea') {
+    throw new Error('Please enter a proper Idea Title before submitting.');
+  }
+  if (!ideaRow.domain?.trim()) {
+    throw new Error('Please select a Domain before submitting.');
+  }
+  if (!ideaRow.problem?.trim()) {
+    throw new Error('Problem Statement is required before submitting.');
+  }
+  if (!ideaRow.description?.trim()) {
+    throw new Error('Problem Statement Description is required before submitting.');
+  }
+  if (!ideaRow.solution?.trim()) {
+    throw new Error('Proposed Solution is required before submitting.');
+  }
+
+  const attachments = ideaRow.idea_attachments || [];
+  const hasPpt = attachments.some((a) => a.file_type === 'PPT_PDF' && a.file_url);
+  const hasVideo = attachments.some(
+    (a) => a.file_type === 'EXPLAINER_VIDEO' && a.file_url
+  );
+  if (!hasPpt) {
+    throw new Error('Please save your Pitch Slides (PDF) Drive link before submitting.');
+  }
+  if (!hasVideo) {
+    throw new Error('Please save your Explainer Video Drive link before submitting.');
+  }
+
+  const { data, error } = await supabase
+    .from('ideas')
+    .update({
+      is_submitted: true,
+      status: 'PENDING',
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', ideaId)
+    .select()
+    .single();
+
+  if (error) {
+    throw new Error(error.message || 'Failed to submit idea.');
+  }
+
+  invalidateStudentIdeasCache(leadStudentId);
+  return data;
+}
+
+/**
+ * Delete a draft or unreviewed idea (Team Lead only, before review is complete).
+ * Relies on ON DELETE CASCADE in Supabase to remove attachments, team, and members.
+ */
+export async function deleteIdeaByLead({ ideaId, leadStudentId }) {
+  await assertEditableByLead(ideaId, leadStudentId);
+
+  const { error } = await supabase
+    .from('ideas')
+    .delete()
+    .eq('id', ideaId);
+
+  if (error) {
+    throw new Error(error.message || 'Failed to delete idea.');
+  }
+
+  invalidateStudentIdeasCache(leadStudentId);
 }

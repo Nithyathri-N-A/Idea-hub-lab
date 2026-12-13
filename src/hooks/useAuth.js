@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { supabase } from '../services/supabaseClient';
-import { clearAllCache, getCached, setCached } from '../services/cacheService';
+import { clearAllCache, setCached } from '../services/cacheService';
 import {
   clearPendingAuthState,
   createUserProfile,
@@ -48,16 +48,14 @@ export function useAuth() {
         setUserProfile(existingProfile);
         if (existingProfile.role?.toLowerCase() === 'student') {
           const studentCacheKey = `student_${existingProfile.id}`;
-          let studentRow = getCached(studentCacheKey);
-          if (!studentRow) {
-            try {
-              studentRow = await getStudentByUserId(existingProfile.id);
-              if (studentRow) {
-                setCached(studentCacheKey, studentRow);
-              }
-            } catch {
-              studentRow = null;
+          let studentRow = null;
+          try {
+            studentRow = await getStudentByUserId(existingProfile.id);
+            if (studentRow) {
+              setCached(studentCacheKey, studentRow);
             }
+          } catch {
+            studentRow = null;
           }
           setStudentProfile(studentRow);
         } else {
@@ -182,16 +180,14 @@ export function useAuth() {
     setUserProfile(updated);
     if (role === 'student') {
       const studentCacheKey = `student_${updated.id}`;
-      let studentRow = getCached(studentCacheKey);
-      if (!studentRow) {
-        try {
-          studentRow = await getStudentByUserId(updated.id);
-          if (studentRow) {
-            setCached(studentCacheKey, studentRow);
-          }
-        } catch {
-          studentRow = null;
+      let studentRow = null;
+      try {
+        studentRow = await getStudentByUserId(updated.id);
+        if (studentRow) {
+          setCached(studentCacheKey, studentRow);
         }
+      } catch {
+        studentRow = null;
       }
       setStudentProfile(studentRow);
     } else {

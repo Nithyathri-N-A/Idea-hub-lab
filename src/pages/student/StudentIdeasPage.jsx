@@ -1,71 +1,127 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import GlobalLoader from '../../components/GlobalLoader';
-import { fetchStudentIdeas } from '../../services/studentIdeasService';
+import {
+  fetchStudentIdeas,
+  getCachedStudentIdeas,
+} from '../../services/studentIdeasService';
+import { supabase } from '../../services/supabaseClient';
 import IdeaDetailWorkspace from './IdeaDetailWorkspace';
-import IdeaSubmissionWizard from './IdeaSubmissionWizard';
 import '../../styles/pages/StudentIdeas.css';
 
 function StudentIdeasPage({ userProfile, studentProfile, onCompleteProfile }) {
-  const [view, setView] = useState('list'); // 'list' | 'create' | 'detail'
-  const [ideas, setIdeas] = useState([]);
+  const [view, setView] = useState('list'); // 'list' | 'detail'
+  const [ideas, setIdeas] = useState(
+    () => getCachedStudentIdeas(studentProfile?.id) || []
+  );
   const [selectedIdea, setSelectedIdea] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    let active = true;
-
-    async function load() {
+  const syncIdeas = useCallback(
+    async ({ showLoader = false } = {}) => {
       if (!studentProfile?.id) {
         setIdeas([]);
-        return;
+        return [];
       }
 
-      setLoading(true);
+      if (showLoader) setLoading(true);
       setError('');
       try {
         const list = await fetchStudentIdeas(studentProfile.id);
-        if (active) setIdeas(list);
+        setIdeas(list);
+        setSelectedIdea((prev) =>
+          prev ? list.find((item) => item.id === prev.id) || prev : null
+        );
+        return list;
       } catch (err) {
-        if (active) setError(err.message || 'Could not load your ideas.');
+        setError(err.message || 'Could not load your ideas.');
+        return [];
       } finally {
-        if (active) setLoading(false);
+        if (showLoader) setLoading(false);
       }
-    }
+    },
+    [studentProfile?.id]
+  );
 
-    load();
-    return () => {
-      active = false;
+  useEffect(() => {
+    const cached = getCachedStudentIdeas(studentProfile?.id);
+    if (cached) {
+      setIdeas(cached);
+    }
+    syncIdeas({ showLoader: !cached });
+  }, [studentProfile?.id, syncIdeas]);
+
+  // Real-time updates when teammates accept/reject invites or ideas/reviews change
+  useEffect(() => {
+    if (!studentProfile?.id) return undefined;
+
+    const onFocus = () => {
+      syncIdeas({ showLoader: false });
     };
-  }, [studentProfile?.id]);
+    window.addEventListener('focus', onFocus);
 
-  const handleIdeaSubmitted = async () => {
-    if (studentProfile?.id) {
-      const updated = await fetchStudentIdeas(studentProfile.id, true);
-      setIdeas(updated);
+    const channel = supabase
+      .channel(`student-ideas-rt-${studentProfile.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'join_requests' },
+        () => syncIdeas({ showLoader: false })
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'team_members' },
+        () => syncIdeas({ showLoader: false })
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'ideas' },
+        () => syncIdeas({ showLoader: false })
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'idea_attachments' },
+        () => syncIdeas({ showLoader: false })
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'idea_reviews' },
+        () => syncIdeas({ showLoader: false })
+      )
+      .subscribe();
+
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      supabase.removeChannel(channel);
+    };
+  }, [studentProfile?.id, syncIdeas]);
+
+  const handleIdeaCreated = async (createdIdeaId) => {
+    const list = await syncIdeas({ showLoader: false });
+    if (createdIdeaId) {
+      const found = list.find((item) => item.id === createdIdeaId);
+      if (found) setSelectedIdea(found);
     }
-    setView('list');
-    window.scrollTo(0, 0);
   };
 
-  if (view === 'create') {
-    return (
-      <main className="sideas-page">
-        <IdeaSubmissionWizard
-          userProfile={userProfile}
-          studentProfile={studentProfile}
-          onCancel={() => setView('list')}
-          onSubmitted={handleIdeaSubmitted}
-        />
-      </main>
-    );
-  }
+  const handleIdeaUpdated = async () => {
+    await syncIdeas({ showLoader: false });
+  };
 
-  if (view === 'detail' && selectedIdea) {
+  if (view === 'detail') {
     return (
       <main className="sideas-page">
         <IdeaDetailWorkspace
           idea={selectedIdea}
+          userProfile={userProfile}
+          studentProfile={studentProfile}
+          onIdeaCreated={handleIdeaCreated}
+          onIdeaUpdated={handleIdeaUpdated}
+          onIdeaDeleted={async () => {
+            setSelectedIdea(null);
+            setView('list');
+            await syncIdeas({ showLoader: false });
+            window.scrollTo(0, 0);
+          }}
           onBack={() => {
             setSelectedIdea(null);
             setView('list');
@@ -77,20 +133,34 @@ function StudentIdeasPage({ userProfile, studentProfile, onCompleteProfile }) {
 
   return (
     <main className="sideas-page">
-      <section className="sideas-header-banner">
-        <div>
-          <span className="sideas-eyebrow">Student Workspace</span>
-          <h1>My Ideas</h1>
-          <p>
-            View every idea you submitted as a team lead or member, or pitch a
-            new innovation.
-          </p>
-        </div>
-
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '1rem',
+          flexWrap: 'wrap',
+          marginBottom: '1.25rem',
+        }}
+      >
+        <p
+          style={{
+            margin: 0,
+            fontSize: '1.05rem',
+            fontWeight: 600,
+            color: 'var(--color-text-muted)',
+          }}
+        >
+          View your ideas here
+        </p>
         <button
           type="button"
           className="sideas-primary-btn"
-          onClick={() => setView('create')}
+          onClick={() => {
+            setSelectedIdea(null);
+            setView('detail');
+            window.scrollTo(0, 0);
+          }}
           disabled={!studentProfile?.id}
           title={
             studentProfile?.id
@@ -100,7 +170,7 @@ function StudentIdeasPage({ userProfile, studentProfile, onCompleteProfile }) {
         >
           + Submit a New Idea
         </button>
-      </section>
+      </div>
 
       {error && (
         <div className="sideas-alert" role="alert" style={{ marginBottom: '1rem' }}>
@@ -137,7 +207,11 @@ function StudentIdeasPage({ userProfile, studentProfile, onCompleteProfile }) {
           <button
             type="button"
             className="sideas-primary-btn"
-            onClick={() => setView('create')}
+            onClick={() => {
+            setSelectedIdea(null);
+            setView('detail');
+            window.scrollTo(0, 0);
+          }}
           >
             + Submit Your First Idea
           </button>
@@ -145,30 +219,83 @@ function StudentIdeasPage({ userProfile, studentProfile, onCompleteProfile }) {
       ) : (
         <section className="sideas-grid">
           {ideas.map((idea) => {
-            const status = (idea.status || 'PENDING').toUpperCase();
+            const isSubmitted = Boolean(idea.is_submitted);
+            const isReviewed = Boolean(idea.is_reviewed);
+            const status = (
+              idea.status || (isSubmitted ? 'PENDING' : 'DRAFT')
+            ).toUpperCase();
+            const pillClass = isReviewed
+              ? 'sideas-status-pill--selected'
+              : !isSubmitted
+                ? 'sideas-status-pill--draft'
+                : `sideas-status-pill--${status.toLowerCase()}`;
+            const pillLabel = isReviewed
+              ? `REVIEWED (${status})`
+              : !isSubmitted
+                ? 'DRAFT'
+                : status;
             const teamName = idea.teams?.team_name || 'Team';
             const memberCount = idea.teams?.team_members?.length || 1;
+            const isLead = idea.teams?.lead_id === studentProfile?.id;
 
             return (
               <article key={idea.id} className="sideas-card">
                 <div className="sideas-card-top">
                   <span className="sideas-team-pill">{teamName}</span>
-                  <span
-                    className={`sideas-status-pill sideas-status-pill--${status.toLowerCase()}`}
-                  >
-                    {status}
+                  <span className={`sideas-status-pill ${pillClass}`}>
+                    {pillLabel}
                   </span>
                 </div>
 
                 <h3>{idea.title}</h3>
                 <p className="sideas-card-problem">
-                  {idea.problem || idea.description}
+                  {idea.problem ||
+                    idea.description ||
+                    'Draft in progress — open to view or continue editing.'}
                 </p>
 
-                <div className="sideas-card-footer">
+                <div
+                  style={{
+                    fontSize: '0.76rem',
+                    color: 'var(--color-text-dim)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.15rem',
+                  }}
+                >
                   <span>
-                    {memberCount} {memberCount === 1 ? 'Member' : 'Members'}
+                    Created:{' '}
+                    {new Date(idea.created_at).toLocaleString([], {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    })}
                   </span>
+                  <span>
+                    Last Edited:{' '}
+                    {new Date(
+                      idea.updated_at || idea.created_at
+                    ).toLocaleString([], {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    })}
+                  </span>
+                </div>
+
+                <div className="sideas-card-footer">
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.15rem',
+                    }}
+                  >
+                    <span>
+                      {memberCount} {memberCount === 1 ? 'Member' : 'Members'}
+                    </span>
+                    <span>
+                      Role: {isLead ? 'Team Lead' : 'Member'}
+                    </span>
+                  </div>
                   <button
                     type="button"
                     className="sideas-open-btn"
@@ -178,7 +305,7 @@ function StudentIdeasPage({ userProfile, studentProfile, onCompleteProfile }) {
                       window.scrollTo(0, 0);
                     }}
                   >
-                    Open Phases →
+                    {!isSubmitted && isLead ? 'Continue Draft →' : 'Open Workspace →'}
                   </button>
                 </div>
               </article>
