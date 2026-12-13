@@ -50,21 +50,18 @@ export const SHOWCASE_IDEAS = [
 
 const IDEAS_CACHE_KEY = 'published_ideas';
 
+export function getCachedPublishedIdeas() {
+  return getCached(IDEAS_CACHE_KEY);
+}
+
 export function invalidateIdeasCache() {
   invalidateCache(IDEAS_CACHE_KEY);
 }
 
 /**
- * Fetch published ideas from public.ideas in Supabase, using cached results
- * unless forceRefresh is true (or cache is empty).
+ * Fetch published ideas from public.ideas in Supabase and update the session cache.
  */
-export async function fetchPublishedIdeas(forceRefresh = false) {
-  if (!forceRefresh) {
-    const cached = getCached(IDEAS_CACHE_KEY);
-    if (cached && cached.length > 0) {
-      return cached;
-    }
-  }
+export async function fetchPublishedIdeas() {
 
   try {
     const { data, error } = await supabase

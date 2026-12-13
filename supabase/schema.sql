@@ -101,14 +101,17 @@ CREATE TABLE public.ideas (
   solution TEXT,
   domain VARCHAR(120),
   status VARCHAR(50) NOT NULL DEFAULT 'PENDING',
+  is_submitted BOOLEAN NOT NULL DEFAULT FALSE,
+  is_reviewed BOOLEAN NOT NULL DEFAULT FALSE,
   is_published BOOLEAN NOT NULL DEFAULT FALSE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- Link teams.idea_id after ideas table exists
 ALTER TABLE public.teams
   ADD CONSTRAINT fk_teams_idea
-  FOREIGN KEY (idea_id) REFERENCES public.ideas(id) ON DELETE SET NULL;
+  FOREIGN KEY (idea_id) REFERENCES public.ideas(id) ON DELETE CASCADE;
 
 -- 9. Team Members Junction Table
 CREATE TABLE public.team_members (

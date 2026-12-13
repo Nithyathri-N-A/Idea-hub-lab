@@ -362,7 +362,19 @@ function App() {
           />
         );
       }
-      if (currentPage === 'student-teams') return <StudentTeamsPage />;
+      if (currentPage === 'student-teams') {
+        return (
+          <StudentTeamsPage
+            studentProfile={studentProfile}
+            onCompleteProfile={() =>
+              navigateWithFade(() => setShowStudentOnboarding(true))
+            }
+            onOpenIdeas={() =>
+              navigateWithFade(() => setActivePage('student-ideas'))
+            }
+          />
+        );
+      }
       return (
         <StudentProfile
           userProfile={userProfile}
