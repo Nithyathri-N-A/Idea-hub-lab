@@ -42,6 +42,7 @@ const EMPTY_PROFILE = {
 
 function textToArray(value) {
   if (!value) return [];
+
   return String(value)
     .split(',')
     .map((item) => item.trim())
@@ -149,9 +150,7 @@ function StudentProfile({ userProfile }) {
           city: studentRow.city || '',
           yearOfStudy: numberToYear(studentRow.year_of_study),
           skills: textToArray(studentRow.skills),
-          interests: textToArray(
-            studentRow.interest ?? studentRow.interests
-          ),
+          interests: textToArray(studentRow.interest),
           links: {
             linkedin: studentRow.linkedin || '',
             github: studentRow.github || '',
@@ -188,6 +187,7 @@ function StudentProfile({ userProfile }) {
       ...profile,
       links: { ...profile.links },
     });
+
     setErrors({});
     setIsEditing(true);
   };
@@ -237,7 +237,9 @@ function StudentProfile({ userProfile }) {
     if (Object.keys(validationErrors).length > 0) return;
 
     if (!studentRowId || !userRowId) {
-      setNotice('Your database profile is not ready. Please refresh the page.');
+      setNotice(
+        'Your database profile is not ready. Please refresh the page.'
+      );
       return;
     }
 
@@ -255,51 +257,59 @@ function StudentProfile({ userProfile }) {
         linkedin: formData.links.linkedin.trim() || null,
         portfolio: formData.links.portfolio.trim() || null,
         skills: arrayToText(profile.skills),
+        interest: arrayToText(profile.interests),
       };
 
-      // Support either "interest" or "interests" as the column name.
-      const { data: currentRow, error: readError } = await supabase
-        .from('students')
-        .select('*')
-        .eq('id', studentRowId)
-        .single();
-
-      if (readError) throw readError;
-
-      const interestColumn =
-        'interest' in currentRow ? 'interest' : 'interests';
-
-      studentUpdates[interestColumn] = arrayToText(profile.interests);
-
-      const { error: studentUpdateError } = await supabase
-        .from('students')
-        .update(studentUpdates)
-        .eq('id', studentRowId);
+      // Update student details and verify that a row was updated.
+      const { data: updatedStudentRows, error: studentUpdateError } =
+        await supabase
+          .from('students')
+          .update(studentUpdates)
+          .eq('id', studentRowId)
+          .select('id');
 
       if (studentUpdateError) throw studentUpdateError;
 
-      // Update the name in the users table as well.
-      const { error: nameUpdateError } = await supabase
-        .from('users')
-        .update({ name: formData.fullName.trim() })
-        .eq('id', userRowId);
+      if (!updatedStudentRows || updatedStudentRows.length === 0) {
+        throw new Error(
+          'Your student details were not updated. Check the students table UPDATE permissions.'
+        );
+      }
+
+      // Update the name in the users table and verify the result.
+      const { data: updatedUserRows, error: nameUpdateError } =
+        await supabase
+          .from('users')
+          .update({ name: formData.fullName.trim() })
+          .eq('id', userRowId)
+          .select('id');
 
       if (nameUpdateError) throw nameUpdateError;
+
+      if (!updatedUserRows || updatedUserRows.length === 0) {
+        throw new Error(
+          'Your academic details were saved, but your name could not be updated in the users table.'
+        );
+      }
 
       const updatedProfile = {
         ...profile,
         ...formData,
         fullName: formData.fullName.trim(),
         studentId: profile.studentId,
+        skills: [...profile.skills],
+        interests: [...profile.interests],
         links: { ...formData.links },
       };
 
       setProfile(updatedProfile);
       setFormData(updatedProfile);
       setIsEditing(false);
+
       setNotice('Your profile has been saved successfully!');
     } catch (error) {
       console.error('Student profile save error:', error);
+
       setNotice(
         error.message || 'Unable to save your profile. Please try again.'
       );
@@ -315,38 +325,55 @@ function StudentProfile({ userProfile }) {
 
   // Save skills and interests to Supabase.
   const saveTagList = async (field, items) => {
+    if (!studentRowId) {
+      setNotice('Student record not found. Please refresh the page.');
+      return;
+    }
+
+    const column = field === 'skills' ? 'skills' : 'interest';
+    const value = arrayToText(items);
+
+    // Update the displayed list immediately.
     setProfile((previous) => ({
       ...previous,
       [field]: items,
     }));
 
-    if (!studentRowId) return;
+    setNotice('');
 
     try {
-      const { data: currentRow, error: readError } = await supabase
+      const { data: updatedRows, error: updateError } = await supabase
         .from('students')
-        .select('*')
+        .update({ [column]: value })
         .eq('id', studentRowId)
-        .single();
+        .select('id, skills, interest');
 
-      if (readError) throw readError;
+      if (updateError) throw updateError;
 
-      const column =
-        field === 'skills'
-          ? 'skills'
-          : 'interest' in currentRow
-            ? 'interest'
-            : 'interests';
+      if (!updatedRows || updatedRows.length === 0) {
+        throw new Error(
+          'No student record was updated. Check database permissions.'
+        );
+      }
 
-      const { error } = await supabase
-        .from('students')
-        .update({ [column]: arrayToText(items) })
-        .eq('id', studentRowId);
+      const savedValue =
+        column === 'skills'
+          ? updatedRows[0].skills
+          : updatedRows[0].interest;
 
-      if (error) throw error;
+      if (savedValue !== value) {
+        throw new Error(
+          'The saved value does not match the entered value.'
+        );
+      }
+
+      setNotice(
+        `${field === 'skills' ? 'Skills' : 'Interests'} saved successfully!`
+      );
     } catch (error) {
       console.error(`Unable to save ${field}:`, error);
-      setNotice(`Unable to save ${field}. Please try again.`);
+
+      setNotice(`Unable to save ${field}: ${error.message}`);
     }
   };
 
@@ -418,7 +445,7 @@ function StudentProfile({ userProfile }) {
               {isProfilePage
                 ? 'My Profile'
                 : activeItemId.charAt(0).toUpperCase() +
-                  activeItemId.slice(1)}
+                activeItemId.slice(1)}
             </h1>
           </div>
         </header>
@@ -556,7 +583,9 @@ function StudentProfile({ userProfile }) {
                           {errors.yearOfStudy}
                         </span>
                       )}
-                      <small>Postgraduate year mapping is not configured yet.</small>
+                      <small>
+                        Postgraduate year mapping is not configured yet.
+                      </small>
                     </div>
 
                     <div className="form-field">
