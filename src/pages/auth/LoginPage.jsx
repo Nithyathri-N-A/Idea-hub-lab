@@ -15,7 +15,7 @@ function LoginPage({ onSwitchToSignup, onBackToHome, externalError, clearExterna
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
 
-  const displayedError = serverError || externalError;
+  const displayedError = serverError;
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -184,6 +184,16 @@ function LoginPage({ onSwitchToSignup, onBackToHome, externalError, clearExterna
             </svg>
             {googleLoading ? 'Connecting to Google...' : 'Continue with Google'}
           </button>
+
+          {externalError && (
+            <div
+              className="auth-alert auth-alert--error"
+              role="alert"
+              style={{ marginTop: '0.75rem', marginBottom: 0 }}
+            >
+              {externalError}
+            </div>
+          )}
 
           <p className="auth-footer">
             New user?
