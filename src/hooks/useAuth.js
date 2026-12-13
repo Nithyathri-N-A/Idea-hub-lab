@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { supabase } from '../services/supabaseClient';
+import { clearAllCache, getCached, setCached } from '../services/cacheService';
 import {
   clearPendingAuthState,
   createUserProfile,
@@ -29,24 +30,36 @@ export function useAuth() {
       return;
     }
 
-    const email = currentSession.user.email;
+    const email = currentSession.user.email.toLowerCase();
     const intent = getAuthIntent();
     const pendingProfile = getPendingProfile();
+    const userCacheKey = `user_${email}`;
 
     try {
+      // Always fetch fresh user record on login/startup so direct DB role edits apply immediately
       const existingProfile = await findUserByEmail(email);
+      if (existingProfile) {
+        setCached(userCacheKey, existingProfile);
+      }
 
       if (existingProfile) {
         clearPendingAuthState();
         setSession(currentSession);
         setUserProfile(existingProfile);
         if (existingProfile.role?.toLowerCase() === 'student') {
-          try {
-            const studentRow = await getStudentByUserId(existingProfile.id);
-            setStudentProfile(studentRow);
-          } catch {
-            setStudentProfile(null);
+          const studentCacheKey = `student_${existingProfile.id}`;
+          let studentRow = getCached(studentCacheKey);
+          if (!studentRow) {
+            try {
+              studentRow = await getStudentByUserId(existingProfile.id);
+              if (studentRow) {
+                setCached(studentCacheKey, studentRow);
+              }
+            } catch {
+              studentRow = null;
+            }
           }
+          setStudentProfile(studentRow);
         } else {
           setStudentProfile(null);
         }
@@ -141,6 +154,7 @@ export function useAuth() {
       phone,
     });
     clearPendingAuthState();
+    setCached(`user_${session.user.email.toLowerCase()}`, profile);
     setUserProfile(profile);
     setNeedsProfileCompletion(false);
     setAuthError('');
@@ -150,7 +164,13 @@ export function useAuth() {
     const {
       data: { session: currentSession },
     } = await supabase.auth.getSession();
-    await resolveSessionProfile(currentSession);
+    if (currentSession?.user?.email) {
+      const fresh = await findUserByEmail(currentSession.user.email);
+      if (fresh) {
+        setCached(`user_${fresh.email.toLowerCase()}`, fresh);
+        setUserProfile(fresh);
+      }
+    }
   };
 
   const assignRole = async (role) => {
@@ -158,14 +178,22 @@ export function useAuth() {
       throw new Error('User profile not found.');
     }
     const updated = await updateUserRole(userProfile.id, role);
+    setCached(`user_${updated.email.toLowerCase()}`, updated);
     setUserProfile(updated);
     if (role === 'student') {
-      try {
-        const studentRow = await getStudentByUserId(updated.id);
-        setStudentProfile(studentRow);
-      } catch {
-        setStudentProfile(null);
+      const studentCacheKey = `student_${updated.id}`;
+      let studentRow = getCached(studentCacheKey);
+      if (!studentRow) {
+        try {
+          studentRow = await getStudentByUserId(updated.id);
+          if (studentRow) {
+            setCached(studentCacheKey, studentRow);
+          }
+        } catch {
+          studentRow = null;
+        }
       }
+      setStudentProfile(studentRow);
     } else {
       setStudentProfile(null);
     }
@@ -175,11 +203,22 @@ export function useAuth() {
   const refreshStudentProfile = async () => {
     if (!userProfile?.id) return null;
     const studentRow = await getStudentByUserId(userProfile.id);
+    if (studentRow) {
+      setCached(`student_${userProfile.id}`, studentRow);
+    }
     setStudentProfile(studentRow);
     return studentRow;
   };
 
+  const updateCachedStudent = (savedRow) => {
+    if (savedRow && userProfile?.id) {
+      setCached(`student_${userProfile.id}`, savedRow);
+    }
+    setStudentProfile(savedRow);
+  };
+
   const logout = async () => {
+    clearAllCache();
     await signOutUser();
     setSession(null);
     setUserProfile(null);
@@ -192,7 +231,7 @@ export function useAuth() {
     session,
     userProfile,
     studentProfile,
-    setStudentProfile,
+    setStudentProfile: updateCachedStudent,
     loading,
     authError,
     setAuthError,

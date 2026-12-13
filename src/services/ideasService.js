@@ -1,3 +1,4 @@
+import { getCached, invalidateCache, setCached } from './cacheService';
 import { supabase } from './supabaseClient';
 
 export const SHOWCASE_IDEAS = [
@@ -47,11 +48,24 @@ export const SHOWCASE_IDEAS = [
   },
 ];
 
+const IDEAS_CACHE_KEY = 'published_ideas';
+
+export function invalidateIdeasCache() {
+  invalidateCache(IDEAS_CACHE_KEY);
+}
+
 /**
- * Fetch published ideas from public.ideas in Supabase, falling back to
- * showcase ideas if the table currently has no published rows.
+ * Fetch published ideas from public.ideas in Supabase, using cached results
+ * unless forceRefresh is true (or cache is empty).
  */
-export async function fetchPublishedIdeas() {
+export async function fetchPublishedIdeas(forceRefresh = false) {
+  if (!forceRefresh) {
+    const cached = getCached(IDEAS_CACHE_KEY);
+    if (cached && cached.length > 0) {
+      return cached;
+    }
+  }
+
   try {
     const { data, error } = await supabase
       .from('ideas')
@@ -59,19 +73,21 @@ export async function fetchPublishedIdeas() {
       .eq('is_published', true)
       .order('created_at', { ascending: false });
 
-    if (error || !data || data.length === 0) {
-      return SHOWCASE_IDEAS;
-    }
+    const result =
+      error || !data || data.length === 0
+        ? SHOWCASE_IDEAS
+        : data.map((row, idx) => ({
+            ...row,
+            domain: row.domain || 'General Innovation',
+            companyTag:
+              row.status === 'SELECTED'
+                ? 'Reviewer & Industry Selected'
+                : 'Published Idea',
+            upvotes: 12 + idx * 3,
+          }));
 
-    return data.map((row, idx) => ({
-      ...row,
-      domain: row.domain || 'General Innovation',
-      companyTag:
-        row.status === 'SELECTED'
-          ? 'Reviewer & Industry Selected'
-          : 'Published Idea',
-      upvotes: 12 + idx * 3,
-    }));
+    setCached(IDEAS_CACHE_KEY, result);
+    return result;
   } catch {
     return SHOWCASE_IDEAS;
   }

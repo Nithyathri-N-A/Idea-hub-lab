@@ -13,6 +13,10 @@ import {
 
 import { supabase } from '../../services/supabaseClient.js';
 import {
+  removeProfilePicture,
+  uploadProfilePicture,
+} from '../../services/storageService.js';
+import {
   isClickableUrl,
   validateStudentProfile,
 } from '../../utils/profileValidation.js';
@@ -63,7 +67,12 @@ function normalizeStr(val) {
   return String(val ?? '').trim();
 }
 
-function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
+function StudentProfile({
+  userProfile,
+  studentProfile,
+  onStudentSaved,
+  onUserUpdated,
+}) {
   const [profile, setProfile] = useState(EMPTY_PROFILE);
   const [formData, setFormData] = useState(EMPTY_PROFILE);
 
@@ -86,6 +95,7 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
           ...EMPTY_PROFILE,
           id: sRow.id || null,
           fullName: userProfile.name || '',
+          avatarUrl: userProfile.avatar_url || '',
           usn: sRow.usn || '',
           college: sRow.college || '',
           branch: sRow.branch || '',
@@ -120,7 +130,7 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
 
         const { data: userRow, error: userError } = await supabase
           .from('users')
-          .select('id, name, email')
+          .select('id, name, email, avatar_url')
           .eq('email', authUser.email.toLowerCase())
           .maybeSingle();
         if (userError) throw userError;
@@ -139,6 +149,7 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
           ...EMPTY_PROFILE,
           id: sRow.id || null,
           fullName: userRow.name || '',
+          avatarUrl: userRow.avatar_url || '',
           usn: sRow.usn || '',
           college: sRow.college || '',
           branch: sRow.branch || '',
@@ -333,6 +344,39 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
       setNotice(error.message || 'Unable to save changes. Please try again.');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handlePhotoUpload = async (previewUrl, file) => {
+    if (!userRowId) return;
+
+    if (!previewUrl && !file) {
+      setIsSaving(true);
+      try {
+        await removeProfilePicture(userRowId);
+        setProfile((prev) => ({ ...prev, avatarUrl: '' }));
+        if (onUserUpdated) await onUserUpdated();
+        setNotice('Profile photo removed.');
+      } catch (err) {
+        setNotice(err.message || 'Unable to remove profile photo.');
+      } finally {
+        setIsSaving(false);
+      }
+      return;
+    }
+
+    if (file) {
+      setIsSaving(true);
+      try {
+        const publicUrl = await uploadProfilePicture(userRowId, file);
+        setProfile((prev) => ({ ...prev, avatarUrl: publicUrl }));
+        if (onUserUpdated) await onUserUpdated();
+        setNotice('Profile photo compressed and saved!');
+      } catch (err) {
+        setNotice(err.message || 'Unable to upload profile photo.');
+      } finally {
+        setIsSaving(false);
+      }
     }
   };
 
@@ -584,9 +628,7 @@ function StudentProfile({ userProfile, studentProfile, onStudentSaved }) {
               avatarUrl={profile.avatarUrl}
               branch={profile.branch}
               college={profile.college}
-              onPhotoChange={(avatarUrl) =>
-                setProfile((prev) => ({ ...prev, avatarUrl }))
-              }
+              onPhotoChange={handlePhotoUpload}
               onEditClick={openEditForm}
             />
 
