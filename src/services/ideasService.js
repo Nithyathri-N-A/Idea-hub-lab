@@ -16,51 +16,68 @@ export function invalidateIdeasCache() {
   invalidateCache(IDEAS_CACHE_KEY);
 }
 
+export function invalidateStoriesCache() {
+  invalidateCache(STORIES_CACHE_KEY);
+}
+
 /**
  * Fetch published ideas from public.ideas in Supabase and update the session cache.
  */
 /**
  * Fetch ideas selected by the reviewing team (status = 'SELECTED') from Supabase.
  */
+/**
+ * Fetch ideas selected by the reviewing team (status = 'SELECTED') that have NOT
+ * yet been selected by any company (those appear in Success Stories instead).
+ */
 export async function fetchPublishedIdeas(currentUserId = null) {
   try {
-    const { data, error } = await supabase
-      .from('ideas')
-      .select(`
-        id,
-        title,
-        problem,
-        description,
-        domain,
-        status,
-        is_published,
-        created_at,
-        teams:team_id ( team_name ),
-        idea_upvotes ( id, user_id )
-      `)
-      .eq('status', 'SELECTED')
-      .order('created_at', { ascending: false });
+    const [{ data, error }, { data: companySelectedRows }] = await Promise.all([
+      supabase
+        .from('ideas')
+        .select(`
+          id,
+          title,
+          problem,
+          description,
+          domain,
+          status,
+          is_published,
+          created_at,
+          teams:team_id ( team_name ),
+          idea_upvotes ( id, user_id )
+        `)
+        .eq('status', 'SELECTED')
+        .order('created_at', { ascending: false }),
+      supabase.from('investor_interests').select('idea_id'),
+    ]);
 
     if (error || !data) {
       return [];
     }
 
-    const result = data.map((row) => {
-      const upvoteRows = row.idea_upvotes || [];
-      return {
-        ...row,
-        description: row.problem || row.description,
-        domain: row.domain || 'General Innovation',
-        companyTag: row.is_published
-          ? `${row.teams?.team_name ? `${row.teams.team_name} • ` : ''}Published`
-          : `${row.teams?.team_name ? `${row.teams.team_name} • ` : ''}Reviewer Selected`,
-        upvotes: upvoteRows.length,
-        hasUpvoted: Boolean(
-          currentUserId &&
-            upvoteRows.some((u) => u.user_id === currentUserId)
-        ),
-      };
-    });
+    const companySelectedIds = new Set(
+      (companySelectedRows || []).map((r) => r.idea_id)
+    );
+
+    const result = data
+      .filter((row) => !companySelectedIds.has(row.id))
+      .map((row) => {
+        const upvoteRows = row.idea_upvotes || [];
+        return {
+          ...row,
+          description: row.problem || row.description,
+          domain: row.domain || 'General Innovation',
+          companyTag: row.is_published
+            ? `${row.teams?.team_name ? `${row.teams.team_name} • ` : ''}Published`
+            : `${row.teams?.team_name ? `${row.teams.team_name} • ` : ''}Reviewer Selected`,
+          upvotes: upvoteRows.length,
+          hasUpvoted: Boolean(
+            currentUserId &&
+              upvoteRows.some((u) => u.user_id === currentUserId)
+          ),
+        };
+      });
 
     setCached(IDEAS_CACHE_KEY, result);
     return result;
@@ -100,34 +117,39 @@ export async function toggleIdeaUpvote({ ideaId, userId, currentlyUpvoted }) {
  */
 export async function fetchCompanySelectedStories() {
   try {
-    const { data, error } = await supabase
+    const { data: interests, error: intErr } = await supabase
       .from('investor_interests')
-      .select(`
-        id,
-        interest_type,
-        message,
-        created_at,
-        organizations:org_id (
-          id,
-          org_name,
-          org_type,
-          industry
-        ),
-        ideas:idea_id (
-          id,
-          title,
-          domain,
-          problem,
-          description,
-          solution,
-          teams:team_id ( team_name )
-        )
-      `)
+      .select('id, org_id, idea_id, interest_type, message, created_at')
       .order('created_at', { ascending: false });
 
-    if (error || !data) {
+    if (intErr) {
+      console.error('fetchCompanySelectedStories interests error:', intErr);
       return [];
     }
+    if (!interests || interests.length === 0) {
+      return [];
+    }
+
+    const ideaIds = Array.from(new Set(interests.map((r) => r.idea_id).filter(Boolean)));
+    const orgIds = Array.from(new Set(interests.map((r) => r.org_id).filter(Boolean)));
+
+    const [{ data: ideaRows }, { data: orgRows }] = await Promise.all([
+      ideaIds.length > 0
+        ? supabase
+            .from('ideas')
+            .select('id, title, domain, problem, description, solution')
+            .in('id', ideaIds)
+        : Promise.resolve({ data: [] }),
+      orgIds.length > 0
+        ? supabase
+            .from('organizations')
+            .select('id, org_name, org_type, industry')
+            .in('id', orgIds)
+        : Promise.resolve({ data: [] }),
+    ]);
+
+    const ideasMap = new Map((ideaRows || []).map((i) => [i.id, i]));
+    const orgsMap = new Map((orgRows || []).map((o) => [o.id, o]));
 
     const typeLabels = {
       FUNDING_INTEREST: 'Funding Interest',
@@ -136,25 +158,31 @@ export async function fetchCompanySelectedStories() {
       INTERESTED: 'Company Selected',
     };
 
-    const result = data
-      .filter((row) => row.ideas && row.organizations)
-      .map((row) => ({
-        id: row.id,
-        tag: typeLabels[row.interest_type] || 'Company Selected',
-        partner: row.organizations.org_name,
-        title: row.ideas.title,
-        team: row.ideas.teams?.team_name
-          ? `${row.ideas.teams.team_name} • ${row.ideas.domain || 'Innovation'}`
-          : row.ideas.domain || 'Student Team',
-        story: row.ideas.problem || row.ideas.description,
-        impact:
-          row.message?.trim() ||
-          row.ideas.solution ||
-          `Selected by ${row.organizations.org_name}`,
-      }));
+    const result = interests
+      .map((row) => {
+        const idea = ideasMap.get(row.idea_id);
+        if (!idea) return null;
+        const org = orgsMap.get(row.org_id);
+        const partnerName = org?.org_name || 'Industry Partner';
+        return {
+          id: row.id,
+          tag: typeLabels[row.interest_type] || 'Company Selected',
+          partner: partnerName,
+          title: idea.title,
+          team: idea.domain || 'Student Innovation',
+          story: idea.problem || idea.description,
+          impact:
+            row.message?.trim() ||
+            idea.solution ||
+            `Selected by ${partnerName}`,
+        };
+      })
+      .filter(Boolean);
+
     setCached(STORIES_CACHE_KEY, result);
     return result;
-  } catch {
+  } catch (err) {
+    console.error('fetchCompanySelectedStories exception:', err);
     return [];
   }
 }

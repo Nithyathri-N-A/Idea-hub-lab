@@ -3,6 +3,7 @@ import CustomSelect from '../../components/CustomSelect';
 import {
   assignMentorToIdea,
   fetchAvailableMentors,
+  getCachedAvailableMentors,
   submitIdeaReview,
 } from '../../services/reviewerService';
 
@@ -10,7 +11,9 @@ function ReviewerEvaluationWorkspace({ idea, onUpdated, onBack }) {
   const [decision, setDecision] = useState('SELECTED');
   const [remarks, setRemarks] = useState('');
 
-  const [mentors, setMentors] = useState([]);
+  const [mentors, setMentors] = useState(
+    () => getCachedAvailableMentors() || []
+  );
   const [selectedMentorId, setSelectedMentorId] = useState('');
 
   const [submitting, setSubmitting] = useState(false);

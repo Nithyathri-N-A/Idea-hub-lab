@@ -1,4 +1,5 @@
 import { getCached, setCached } from './cacheService';
+import { invalidateIdeasCache, invalidateStoriesCache } from './ideasService';
 import { supabase } from './supabaseClient';
 
 /**
@@ -231,6 +232,8 @@ export async function saveInvestorInterest({
   if (error) {
     throw new Error(error.message || 'Failed to save your interest.');
   }
+  invalidateIdeasCache();
+  invalidateStoriesCache();
   return data;
 }
 
@@ -249,6 +252,8 @@ export async function removeInvestorInterest({ orgId, ideaId }) {
   if (error) {
     throw new Error(error.message || 'Failed to remove selection.');
   }
+  invalidateIdeasCache();
+  invalidateStoriesCache();
 }
 
 /**
