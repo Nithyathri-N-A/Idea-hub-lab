@@ -11,12 +11,14 @@ import {
   updateUserRole,
 } from '../services/authService';
 import { getStudentByUserId } from '../services/studentService';
+import { getOrganizationByUserId } from '../services/investorService';
 import { validateName, validatePhone } from '../utils/authValidation';
 
 export function useAuth() {
   const [session, setSession] = useState(null);
   const [userProfile, setUserProfile] = useState(null);
   const [studentProfile, setStudentProfile] = useState(null);
+  const [orgProfile, setOrgProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState('');
   const [needsProfileCompletion, setNeedsProfileCompletion] = useState(false);
@@ -60,6 +62,17 @@ export function useAuth() {
           setStudentProfile(studentRow);
         } else {
           setStudentProfile(null);
+        }
+        if (existingProfile.role?.toLowerCase() === 'investor') {
+          let orgRow = null;
+          try {
+            orgRow = await getOrganizationByUserId(existingProfile.id);
+          } catch {
+            orgRow = null;
+          }
+          setOrgProfile(orgRow);
+        } else {
+          setOrgProfile(null);
         }
         setNeedsProfileCompletion(false);
         setAuthError('');
@@ -196,6 +209,17 @@ export function useAuth() {
     } else {
       setStudentProfile(null);
     }
+    if (role === 'investor') {
+      let orgRow = null;
+      try {
+        orgRow = await getOrganizationByUserId(updated.id);
+      } catch {
+        orgRow = null;
+      }
+      setOrgProfile(orgRow);
+    } else {
+      setOrgProfile(null);
+    }
     return updated;
   };
 
@@ -222,6 +246,7 @@ export function useAuth() {
     setSession(null);
     setUserProfile(null);
     setStudentProfile(null);
+    setOrgProfile(null);
     setNeedsProfileCompletion(false);
     setAuthError('');
   };
@@ -231,6 +256,8 @@ export function useAuth() {
     userProfile,
     studentProfile,
     setStudentProfile: updateCachedStudent,
+    orgProfile,
+    setOrgProfile,
     loading,
     authError,
     setAuthError,
