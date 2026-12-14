@@ -1,9 +1,6 @@
-import { useRef, useState } from 'react';
-import {
-  FEEDBACK_CATEGORIES,
-  FEEDBACK_PROJECTS,
-  INITIAL_PREVIOUS_FEEDBACK,
-} from '../../data/mentorFeedbackData';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { FEEDBACK_CATEGORIES } from '../../data/mentorFeedbackData';
+import { getMentorFeedbackData } from '../../services/mentorService';
 import '../../styles/pages/MentorFeedback.css';
 
 const INITIAL_FORM = {
@@ -64,14 +61,43 @@ function validateFeedbackForm(data) {
   };
 }
 
-function MentorFeedback() {
+function MentorFeedback({ userProfile = null }) {
   const [formData, setFormData] = useState(INITIAL_FORM);
   const [errors, setErrors] = useState({});
-  const [previousFeedback, setPreviousFeedback] = useState(
-    INITIAL_PREVIOUS_FEEDBACK
-  );
-  const [successMessage, setSuccessMessage] = useState('');
+  const [submissionNotice, setSubmissionNotice] = useState('');
   const formSectionRef = useRef(null);
+
+  const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState('');
+  const [pageState, setPageState] = useState({
+    status: 'ready',
+    user: null,
+    mentor: null,
+    projects: [],
+    recordedReviews: [],
+  });
+
+  const loadFeedbackData = useCallback(async () => {
+    setLoading(true);
+    setFetchError('');
+    try {
+      const result = await getMentorFeedbackData(userProfile?.id ?? null);
+      setPageState(result);
+    } catch (err) {
+      setFetchError(
+        err.message || 'Unable to load mentor feedback data from Supabase.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [userProfile?.id]);
+
+  useEffect(() => {
+    loadFeedbackData();
+  }, [loadFeedbackData]);
+
+  const projectsList = pageState.projects;
+  const recordedReviews = pageState.recordedReviews;
 
   const handleFieldChange = (field, value) => {
     const updated = { ...formData, [field]: value };
@@ -85,7 +111,7 @@ function MentorFeedback() {
 
   const handleSelectProjectCard = (projectId) => {
     handleFieldChange('projectId', projectId);
-    setSuccessMessage('');
+    setSubmissionNotice('');
     if (formSectionRef.current) {
       formSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -98,34 +124,17 @@ function MentorFeedback() {
     setErrors(validationErrors);
 
     if (!isValid) {
-      setSuccessMessage('');
+      setSubmissionNotice('');
       return;
     }
 
-    const chosenProject = FEEDBACK_PROJECTS.find(
+    const chosenProject = projectsList.find(
       (project) => project.id === formData.projectId
     );
 
-    const newEntry = {
-      id: `prev-${Date.now()}`,
-      projectId: chosenProject.id,
-      projectTitle: chosenProject.title,
-      teamName: chosenProject.teamName,
-      domain: chosenProject.domain,
-      category: formData.category,
-      rating: formData.rating,
-      strengths: formData.strengths.trim(),
-      improvements: formData.improvements.trim(),
-      suggestions: formData.suggestions.trim(),
-      submittedDate: 'Just now',
-    };
-
-    setPreviousFeedback((prev) => [newEntry, ...prev]);
-    setSuccessMessage(
-      `Feedback submitted successfully for ${chosenProject.title} (${chosenProject.teamName}).`
+    setSubmissionNotice(
+      `Form validated for ${chosenProject?.title || 'the selected project'}, but saving structured mentor feedback to Supabase is currently unavailable because the shared schema does not yet include a mentor_feedback table or mentor_id/rating/category columns on idea_reviews.`
     );
-    setFormData(INITIAL_FORM);
-    setErrors({});
   };
 
   return (
@@ -134,7 +143,13 @@ function MentorFeedback() {
         <div className="mf-hero-inner">
           <span className="mf-eyebrow">
             <span className="mf-eyebrow-dot" aria-hidden="true" />
-            Mentor Workspace • Idea Lab Hub
+            {pageState.mentor
+              ? `${pageState.mentor.designation || 'Mentor'}${
+                  pageState.mentor.organization
+                    ? ` • ${pageState.mentor.organization}`
+                    : ''
+                }`
+              : 'Mentor Workspace • Idea Lab Hub'}
           </span>
           <h1 className="mf-title">Mentor Feedback</h1>
           <p className="mf-subtitle">
@@ -145,6 +160,49 @@ function MentorFeedback() {
       </header>
 
       <main className="mf-main">
+        {fetchError && (
+          <section className="mf-error-banner" role="alert">
+            <div>
+              <strong>Unable to load mentor feedback data</strong>
+              <p>{fetchError}</p>
+            </div>
+            <button
+              type="button"
+              className="mf-retry-btn"
+              onClick={loadFeedbackData}
+            >
+              Retry
+            </button>
+          </section>
+        )}
+
+        {!loading && !fetchError && pageState.status === 'unauthenticated' && (
+          <section className="mf-notice" role="status">
+            <p>
+              No active mentor login session found. Please sign in with a mentor
+              account to view your assigned projects.
+            </p>
+          </section>
+        )}
+
+        {!loading && !fetchError && pageState.status === 'not_mentor' && (
+          <section className="mf-notice" role="status">
+            <p>
+              The signed-in account does not have the mentor role. Switch to a
+              mentor account to access Mentor Feedback.
+            </p>
+          </section>
+        )}
+
+        {!loading && !fetchError && pageState.status === 'profile_incomplete' && (
+          <section className="mf-notice" role="status">
+            <p>
+              Your mentor profile is not completed yet. Complete Mentor
+              Registration so student projects can be assigned to you.
+            </p>
+          </section>
+        )}
+
         <section
           className="mf-panel"
           aria-labelledby="mf-assigned-projects-heading"
@@ -159,38 +217,51 @@ function MentorFeedback() {
               </p>
             </div>
             <span className="mf-count-pill">
-              {FEEDBACK_PROJECTS.length} Assigned Projects
+              {projectsList.length} Assigned Projects
             </span>
           </div>
 
-          <div className="mf-projects-grid">
-            {FEEDBACK_PROJECTS.map((project) => {
-              const isSelected = formData.projectId === project.id;
-              return (
-                <article
-                  key={project.id}
-                  className={`mf-project-card${
-                    isSelected ? ' mf-project-card--selected' : ''
-                  }`}
-                >
-                  <span className="mf-domain-pill">{project.domain}</span>
-                  <h3 className="mf-project-title">{project.title}</h3>
-                  <p className="mf-project-team">
-                    Team: <strong>{project.teamName}</strong>
-                  </p>
-                  <button
-                    type="button"
-                    className={`mf-card-select-btn${
-                      isSelected ? ' mf-card-select-btn--active' : ''
+          {loading ? (
+            <div className="mf-loading" role="status" aria-live="polite">
+              <span className="mf-spinner" aria-hidden="true" />
+              <p>Loading assigned projects from Supabase...</p>
+            </div>
+          ) : projectsList.length === 0 ? (
+            <div className="mf-empty" role="status">
+              <p>
+                No assigned student projects found for your mentor profile yet.
+              </p>
+            </div>
+          ) : (
+            <div className="mf-projects-grid">
+              {projectsList.map((project) => {
+                const isSelected = formData.projectId === project.id;
+                return (
+                  <article
+                    key={project.id}
+                    className={`mf-project-card${
+                      isSelected ? ' mf-project-card--selected' : ''
                     }`}
-                    onClick={() => handleSelectProjectCard(project.id)}
                   >
-                    {isSelected ? 'Selected for Feedback' : 'Select Project'}
-                  </button>
-                </article>
-              );
-            })}
-          </div>
+                    <span className="mf-domain-pill">{project.domain}</span>
+                    <h3 className="mf-project-title">{project.title}</h3>
+                    <p className="mf-project-team">
+                      Team: <strong>{project.teamName}</strong>
+                    </p>
+                    <button
+                      type="button"
+                      className={`mf-card-select-btn${
+                        isSelected ? ' mf-card-select-btn--active' : ''
+                      }`}
+                      onClick={() => handleSelectProjectCard(project.id)}
+                    >
+                      {isSelected ? 'Selected for Feedback' : 'Select Project'}
+                    </button>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </section>
 
         <section
@@ -210,24 +281,23 @@ function MentorFeedback() {
             </div>
           </div>
 
-          {successMessage && (
-            <div className="mf-success" role="status" aria-live="polite">
-              <span className="mf-success-icon" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-                  <path
-                    d="M20 6L9 17L4 12"
-                    stroke="currentColor"
-                    strokeWidth="2.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </span>
-              <p className="mf-success-text">{successMessage}</p>
+          <div className="mf-notice mf-notice--inline" role="note">
+            <p>
+              <strong>Database Note:</strong> Saving structured mentor feedback
+              (category, star rating, strengths, improvements, and suggestions)
+              is currently unavailable because the shared Supabase schema has no{' '}
+              <code>mentor_feedback</code> table and <code>idea_reviews</code>{' '}
+              does not include <code>mentor_id</code>.
+            </p>
+          </div>
+
+          {submissionNotice && (
+            <div className="mf-success mf-notice-warning" role="status" aria-live="polite">
+              <p className="mf-success-text">{submissionNotice}</p>
               <button
                 type="button"
                 className="mf-success-dismiss"
-                onClick={() => setSuccessMessage('')}
+                onClick={() => setSubmissionNotice('')}
               >
                 Dismiss
               </button>
@@ -249,10 +319,15 @@ function MentorFeedback() {
                   onChange={(event) =>
                     handleFieldChange('projectId', event.target.value)
                   }
+                  disabled={loading || projectsList.length === 0}
                   aria-invalid={Boolean(errors.projectId)}
                 >
-                  <option value="">Choose a student project</option>
-                  {FEEDBACK_PROJECTS.map((project) => (
+                  <option value="">
+                    {projectsList.length === 0
+                      ? 'No assigned projects available'
+                      : 'Choose a student project'}
+                  </option>
+                  {projectsList.map((project) => (
                     <option key={project.id} value={project.id}>
                       {project.title} — {project.teamName}
                     </option>
@@ -406,11 +481,16 @@ function MentorFeedback() {
                 onClick={() => {
                   setFormData(INITIAL_FORM);
                   setErrors({});
+                  setSubmissionNotice('');
                 }}
               >
                 Clear Form
               </button>
-              <button type="submit" className="mf-primary-btn">
+              <button
+                type="submit"
+                className="mf-primary-btn"
+                disabled={loading || projectsList.length === 0}
+              >
                 Submit Feedback
               </button>
             </div>
@@ -424,71 +504,65 @@ function MentorFeedback() {
           <div className="mf-panel-header">
             <div>
               <h2 id="mf-previous-feedback-heading" className="mf-panel-title">
-                Previous Feedback
+                Previous Feedback &amp; Recorded Reviews
               </h2>
               <p className="mf-panel-subtitle">
-                History of mentor evaluations shared with student teams.
+                Evaluation records from Supabase <code>idea_reviews</code> for your
+                assigned projects. Dedicated mentor feedback history requires a{' '}
+                <code>mentor_feedback</code> table.
               </p>
             </div>
             <span className="mf-count-pill">
-              {previousFeedback.length} Entries
+              {recordedReviews.length} Records
             </span>
           </div>
 
-          <div className="mf-history-list">
-            {previousFeedback.map((entry) => (
-              <article key={entry.id} className="mf-history-card">
-                <div className="mf-history-top">
-                  <div>
-                    <div className="mf-history-badges">
-                      <span className="mf-domain-pill">{entry.domain}</span>
-                      <span className="mf-category-badge">{entry.category}</span>
-                    </div>
-                    <h3 className="mf-history-title">{entry.projectTitle}</h3>
-                    <p className="mf-history-meta">
-                      Team: <strong>{entry.teamName}</strong> •{' '}
-                      {entry.submittedDate}
-                    </p>
-                  </div>
-
-                  <div
-                    className="mf-history-stars"
-                    aria-label={`Rated ${entry.rating} out of 5 stars`}
-                  >
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <span
-                        key={star}
-                        className={
-                          star <= entry.rating
-                            ? 'mf-history-star--filled'
-                            : 'mf-history-star--empty'
-                        }
-                      >
-                        <StarIcon filled={star <= entry.rating} />
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="mf-history-details">
-                  <div>
-                    <span className="mf-detail-label">Strengths</span>
-                    <p>{entry.strengths}</p>
-                  </div>
-                  <div>
-                    <span className="mf-detail-label">Areas for Improvement</span>
-                    <p>{entry.improvements}</p>
-                  </div>
-                  {entry.suggestions && (
+          {loading ? (
+            <div className="mf-loading" role="status" aria-live="polite">
+              <span className="mf-spinner" aria-hidden="true" />
+              <p>Loading recorded reviews from Supabase...</p>
+            </div>
+          ) : recordedReviews.length === 0 ? (
+            <div className="mf-empty" role="status">
+              <p>
+                No review records found in <code>idea_reviews</code> for your
+                assigned projects yet.
+              </p>
+            </div>
+          ) : (
+            <div className="mf-history-list">
+              {recordedReviews.map((entry) => (
+                <article key={entry.id} className="mf-history-card">
+                  <div className="mf-history-top">
                     <div>
-                      <span className="mf-detail-label">Suggestions</span>
-                      <p>{entry.suggestions}</p>
+                      <div className="mf-history-badges">
+                        <span className="mf-domain-pill">{entry.domain}</span>
+                        <span className="mf-category-badge">
+                          Review: {entry.reviewStatus}
+                        </span>
+                      </div>
+                      <h3 className="mf-history-title">{entry.projectTitle}</h3>
+                      <p className="mf-history-meta">
+                        Team: <strong>{entry.teamName}</strong> •{' '}
+                        {entry.reviewedDate}
+                      </p>
                     </div>
-                  )}
-                </div>
-              </article>
-            ))}
-          </div>
+
+                    <span className="mf-domain-pill">
+                      {entry.isSelected ? 'Selected' : 'Not Selected'}
+                    </span>
+                  </div>
+
+                  <div className="mf-history-details mf-history-details--single">
+                    <div>
+                      <span className="mf-detail-label">Recorded Remarks</span>
+                      <p>{entry.remarks}</p>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
         </section>
       </main>
     </div>

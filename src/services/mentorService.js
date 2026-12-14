@@ -631,3 +631,212 @@ export async function getMentorAssignedProjects(optionalUserId = null) {
     projects,
   };
 }
+
+function mapIdeaStatusToProgressState(rawStatus) {
+  const normalized = (rawStatus || 'PENDING').toUpperCase();
+  if (normalized === 'COMPLETED') {
+    return { status: 'Completed', progress: 100, isDelayed: false };
+  }
+  if (normalized === 'DELAYED') {
+    return { status: 'Delayed', progress: 50, isDelayed: true };
+  }
+  if (normalized === 'PENDING' || normalized === 'NOT_STARTED' || normalized === 'NOT STARTED') {
+    return { status: 'Not Started', progress: 0, isDelayed: false };
+  }
+  return { status: 'On Track', progress: 50, isDelayed: false };
+}
+
+/**
+ * Fetches team progress monitoring data for the currently authenticated mentor.
+ * Derives progress strictly from existing schema fields (no fabricated tasks/milestones).
+ */
+export async function getMentorTeamProgress(optionalUserId = null) {
+  const auth = await resolveAuthenticatedMentor(optionalUserId);
+  if (auth.status !== 'ready') {
+    return {
+      ...auth,
+      teams: [],
+    };
+  }
+
+  const { user, mentor } = auth;
+  const {
+    rows,
+    teamMapById,
+    teamMapByIdeaId,
+    userByStudentId,
+    reviewsByIdeaId,
+  } = await fetchMentorAssignmentsBundle(mentor.id);
+
+  const teams = rows.map((row) => {
+    const idea = row.ideas;
+    const team =
+      (idea?.team_id ? teamMapById.get(idea.team_id) : null) ||
+      teamMapByIdeaId.get(row.idea_id) ||
+      null;
+    const leadUser = team?.lead_id
+      ? userByStudentId.get(team.lead_id) || null
+      : null;
+
+    const rawStatus = (idea?.status || 'PENDING').toUpperCase();
+    const { status, progress, isDelayed } = mapIdeaStatusToProgressState(rawStatus);
+    const assignedDate = formatShortDate(row.assigned_at);
+    const createdDate = formatShortDate(idea?.created_at);
+
+    const ideaReviews = reviewsByIdeaId.get(row.idea_id) || [];
+    const latestReview = ideaReviews[0];
+
+    const milestones = [
+      {
+        id: `idea-created-${row.id}`,
+        title: 'Idea Submitted to Idea Lab Hub',
+        dueDate: createdDate,
+        status: 'Completed',
+        owner: team?.team_name || 'Student Team',
+      },
+      {
+        id: `mentor-assigned-${row.id}`,
+        title: 'Mentor Assigned to Project',
+        dueDate: assignedDate,
+        status: 'Completed',
+        owner: user.name || 'Mentor',
+      },
+      ...(latestReview
+        ? [
+            {
+              id: `review-${latestReview.id}`,
+              title: `Idea Evaluation (${latestReview.status})`,
+              dueDate: formatShortDate(latestReview.reviewed_at),
+              status: latestReview.is_selected ? 'Completed' : 'In Progress',
+              owner: 'Reviewer Committee',
+            },
+          ]
+        : [
+            {
+              id: `review-pending-${row.id}`,
+              title: 'Idea Evaluation Review',
+              dueDate: 'Not recorded',
+              status: 'Pending',
+              owner: 'Reviewer Committee',
+            },
+          ]),
+      {
+        id: `project-completion-${row.id}`,
+        title: 'Final Project Completion',
+        dueDate: 'No deadline in DB',
+        status:
+          status === 'Completed'
+            ? 'Completed'
+            : isDelayed
+              ? 'Delayed'
+              : status === 'On Track'
+                ? 'In Progress'
+                : 'Pending',
+        owner: leadUser?.name || team?.team_name || 'Student Team',
+      },
+    ];
+
+    return {
+      id: idea?.id ?? row.id,
+      assignmentId: row.id,
+      projectTitle: idea?.title || 'Untitled Project',
+      description: idea?.description || 'No project description provided yet.',
+      teamName: team?.team_name || 'Unassigned Team',
+      domain: idea?.domain || 'General Innovation',
+      progress,
+      completedTasks: 'N/A',
+      pendingTasks: 'N/A',
+      deadline: 'Not set in DB',
+      assignedDate,
+      status,
+      rawStatus,
+      isDelayed,
+      delayNote: isDelayed
+        ? 'Marked as DELAYED in ideas.status.'
+        : '',
+      teamLead: leadUser?.name || 'Team Lead Not Assigned',
+      teamLeadEmail: leadUser?.email || '',
+      milestones,
+    };
+  });
+
+  return {
+    status: 'ready',
+    user,
+    mentor,
+    teams,
+  };
+}
+
+/**
+ * Fetches assigned projects and any recorded idea_reviews for the
+ * currently authenticated mentor from Supabase.
+ */
+export async function getMentorFeedbackData(optionalUserId = null) {
+  const auth = await resolveAuthenticatedMentor(optionalUserId);
+  if (auth.status !== 'ready') {
+    return {
+      ...auth,
+      projects: [],
+      recordedReviews: [],
+    };
+  }
+
+  const { user, mentor } = auth;
+  const {
+    rows,
+    teamMapById,
+    teamMapByIdeaId,
+    reviewsByIdeaId,
+  } = await fetchMentorAssignmentsBundle(mentor.id);
+
+  const projects = rows.map((row) => {
+    const idea = row.ideas;
+    const team =
+      (idea?.team_id ? teamMapById.get(idea.team_id) : null) ||
+      teamMapByIdeaId.get(row.idea_id) ||
+      null;
+
+    return {
+      id: String(idea?.id ?? row.id),
+      ideaId: idea?.id ?? null,
+      title: idea?.title || 'Untitled Project',
+      teamName: team?.team_name || 'Unassigned Team',
+      domain: idea?.domain || 'General Innovation',
+    };
+  });
+
+  const projectByIdeaId = new Map(
+    projects.filter((p) => p.ideaId != null).map((p) => [p.ideaId, p])
+  );
+
+  const recordedReviews = [...reviewsByIdeaId.values()]
+    .flat()
+    .sort((a, b) => {
+      const timeA = a.reviewed_at ? new Date(a.reviewed_at).getTime() : 0;
+      const timeB = b.reviewed_at ? new Date(b.reviewed_at).getTime() : 0;
+      return timeB - timeA;
+    })
+    .map((rev) => {
+      const proj = projectByIdeaId.get(rev.idea_id);
+      return {
+        id: rev.id,
+        projectId: String(rev.idea_id),
+        projectTitle: proj?.title || 'Assigned Project',
+        teamName: proj?.teamName || 'Unassigned Team',
+        domain: proj?.domain || 'General Innovation',
+        reviewStatus: rev.status || 'PENDING',
+        isSelected: Boolean(rev.is_selected),
+        remarks: rev.remarks || 'No remarks recorded.',
+        reviewedDate: formatShortDate(rev.reviewed_at),
+      };
+    });
+
+  return {
+    status: 'ready',
+    user,
+    mentor,
+    projects,
+    recordedReviews,
+  };
+}
