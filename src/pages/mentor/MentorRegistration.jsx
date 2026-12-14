@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { registerMentor } from '../../services/mentorService';
 import {
   DEPARTMENT_OPTIONS,
   EXPERIENCE_OPTIONS,
@@ -27,6 +28,7 @@ function FormField({
   fullWidth = false,
   autoComplete,
   inputRef,
+  disabled = false,
 }) {
   const errorId = `${id}-error`;
   const hasError = Boolean(error);
@@ -54,12 +56,12 @@ function FormField({
             onChange={onChange}
             onBlur={onBlur}
             required={required}
+            disabled={disabled}
             aria-required={required}
             aria-invalid={hasError}
             aria-describedby={hasError ? errorId : undefined}
-            className={`mentor-control mentor-select${hasError ? ' mentor-control--error' : ''}${
-              !value ? ' mentor-select--placeholder' : ''
-            }`}
+            className={`mentor-control mentor-select${hasError ? ' mentor-control--error' : ''}${!value ? ' mentor-select--placeholder' : ''
+              }`}
           >
             <option value="">{placeholder}</option>
             {options.map((option) => (
@@ -92,6 +94,7 @@ function FormField({
           placeholder={placeholder}
           autoComplete={autoComplete}
           required={required}
+          disabled={disabled}
           aria-required={required}
           aria-invalid={hasError}
           aria-describedby={hasError ? errorId : undefined}
@@ -113,7 +116,10 @@ function MentorRegistration() {
   const [errors, setErrors] = useState({});
   const [touched, setTouched] = useState({});
   const [submittedMentor, setSubmittedMentor] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const fieldRefs = useRef({});
+  const isSubmittingRef = useRef(false);
 
   const setFieldRef = (name) => (element) => {
     fieldRefs.current[name] = element;
@@ -137,14 +143,23 @@ function MentorRegistration() {
   };
 
   const resetForm = () => {
+    if (isSubmittingRef.current) return;
     setFormData(INITIAL_FORM_DATA);
     setErrors({});
     setTouched({});
     setSubmittedMentor(null);
+    setSubmitError('');
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+
+    if (isSubmittingRef.current) {
+      return;
+    }
+
+    setSubmitError('');
+    setSubmittedMentor(null);
 
     const allTouched = FIELD_ORDER.reduce((acc, key) => {
       acc[key] = true;
@@ -166,11 +181,25 @@ function MentorRegistration() {
     const sanitizedData = Object.fromEntries(
       Object.entries(formData).map(([key, val]) => [key, val.trim()])
     );
-    setSubmittedMentor(sanitizedData);
-    setFormData(INITIAL_FORM_DATA);
-    setErrors({});
-    setTouched({});
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
+
+    try {
+      await registerMentor(sanitizedData);
+      setSubmittedMentor(sanitizedData);
+      setFormData(INITIAL_FORM_DATA);
+      setErrors({});
+      setTouched({});
+    } catch (err) {
+      setSubmitError(
+        err.message || 'Unable to complete mentor registration. Please try again.'
+      );
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   return (
@@ -221,6 +250,33 @@ function MentorRegistration() {
 
       <main className="mentor-main">
         <div className="mentor-card">
+          {submitError && (
+            <section className="mentor-error-banner" role="alert" aria-live="assertive">
+              <div className="mentor-error-banner-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                  <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.2" />
+                  <path
+                    d="M12 8V13M12 16.5H12.01"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </div>
+              <div className="mentor-error-banner-content">
+                <h2>Registration Failed</h2>
+                <p>{submitError}</p>
+              </div>
+              <button
+                type="button"
+                className="mentor-error-banner-dismiss"
+                onClick={() => setSubmitError('')}
+              >
+                Dismiss
+              </button>
+            </section>
+          )}
+
           {submittedMentor && (
             <section className="mentor-success" role="status" aria-live="polite">
               <div className="mentor-success-icon" aria-hidden="true">
@@ -327,6 +383,7 @@ function MentorRegistration() {
                   fullWidth
                   placeholder="Enter your full name"
                   autoComplete="name"
+                  disabled={isSubmitting}
                   inputRef={setFieldRef('fullName')}
                 />
 
@@ -342,6 +399,7 @@ function MentorRegistration() {
                   required
                   placeholder="mentor@organization.com"
                   autoComplete="email"
+                  disabled={isSubmitting}
                   inputRef={setFieldRef('email')}
                 />
 
@@ -357,6 +415,7 @@ function MentorRegistration() {
                   required
                   placeholder="+91 98765 43210"
                   autoComplete="tel"
+                  disabled={isSubmitting}
                   inputRef={setFieldRef('phone')}
                 />
               </div>
@@ -408,6 +467,7 @@ function MentorRegistration() {
                   required
                   placeholder="Select department"
                   options={DEPARTMENT_OPTIONS}
+                  disabled={isSubmitting}
                   inputRef={setFieldRef('department')}
                 />
 
@@ -422,6 +482,7 @@ function MentorRegistration() {
                   required
                   placeholder="Select field of expertise"
                   options={EXPERTISE_OPTIONS}
+                  disabled={isSubmitting}
                   inputRef={setFieldRef('expertise')}
                 />
 
@@ -436,6 +497,7 @@ function MentorRegistration() {
                   required
                   placeholder="Select highest qualification"
                   options={QUALIFICATION_OPTIONS}
+                  disabled={isSubmitting}
                   inputRef={setFieldRef('qualification')}
                 />
 
@@ -450,6 +512,7 @@ function MentorRegistration() {
                   required
                   placeholder="Select years of experience"
                   options={EXPERIENCE_OPTIONS}
+                  disabled={isSubmitting}
                   inputRef={setFieldRef('experience')}
                 />
 
@@ -464,6 +527,7 @@ function MentorRegistration() {
                   required
                   placeholder="e.g., Senior Engineer, Associate Professor"
                   autoComplete="organization-title"
+                  disabled={isSubmitting}
                   inputRef={setFieldRef('designation')}
                 />
 
@@ -478,6 +542,7 @@ function MentorRegistration() {
                   required
                   placeholder="Company, university, or lab name"
                   autoComplete="organization"
+                  disabled={isSubmitting}
                   inputRef={setFieldRef('organization')}
                 />
 
@@ -492,6 +557,7 @@ function MentorRegistration() {
                   error={errors.linkedinUrl}
                   placeholder="https://www.linkedin.com/in/username"
                   autoComplete="url"
+                  disabled={isSubmitting}
                   inputRef={setFieldRef('linkedinUrl')}
                 />
 
@@ -506,6 +572,7 @@ function MentorRegistration() {
                   error={errors.githubUrl}
                   placeholder="https://github.com/username"
                   autoComplete="url"
+                  disabled={isSubmitting}
                   inputRef={setFieldRef('githubUrl')}
                 />
 
@@ -521,6 +588,7 @@ function MentorRegistration() {
                   fullWidth
                   placeholder="https://yourportfolio.com"
                   autoComplete="url"
+                  disabled={isSubmitting}
                   inputRef={setFieldRef('portfolioUrl')}
                 />
               </div>
@@ -531,11 +599,17 @@ function MentorRegistration() {
                 type="button"
                 className="mentor-btn mentor-btn--secondary"
                 onClick={resetForm}
+                disabled={isSubmitting}
               >
                 Cancel
               </button>
-              <button type="submit" className="mentor-btn mentor-btn--primary">
-                Submit Registration
+              <button
+                type="submit"
+                className="mentor-btn mentor-btn--primary"
+                disabled={isSubmitting}
+                aria-busy={isSubmitting}
+              >
+                {isSubmitting ? 'Submitting Registration...' : 'Submit Registration'}
               </button>
             </div>
           </form>
