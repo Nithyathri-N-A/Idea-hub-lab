@@ -840,3 +840,75 @@ export async function getMentorFeedbackData(optionalUserId = null) {
     recordedReviews,
   };
 }
+
+/**
+ * Fetches assigned student teams and contact details for the
+ * currently authenticated mentor from Supabase.
+ */
+export async function getMentorContactTeams(optionalUserId = null) {
+  const auth = await resolveAuthenticatedMentor(optionalUserId);
+  if (auth.status !== 'ready') {
+    return {
+      ...auth,
+      teams: [],
+    };
+  }
+
+  const { user, mentor } = auth;
+  const {
+    rows,
+    teamMapById,
+    teamMapByIdeaId,
+    userByStudentId,
+    membersByTeamId,
+  } = await fetchMentorAssignmentsBundle(mentor.id);
+
+  const teams = rows.map((row) => {
+    const idea = row.ideas;
+    const team =
+      (idea?.team_id ? teamMapById.get(idea.team_id) : null) ||
+      teamMapByIdeaId.get(row.idea_id) ||
+      null;
+
+    const leadUser = team?.lead_id
+      ? userByStudentId.get(team.lead_id) || null
+      : null;
+
+    const rawMembers = team ? membersByTeamId.get(team.id) || [] : [];
+    const memberNames = rawMembers.map((member) => {
+      const memberUser = userByStudentId.get(member.student_id);
+      const displayName = memberUser?.name || `Student #${member.student_id}`;
+      return member.member_role
+        ? `${displayName} (${member.member_role})`
+        : displayName;
+    });
+
+    if (team?.lead_id && rawMembers.every((m) => m.student_id !== team.lead_id)) {
+      const leadLabel = leadUser?.name
+        ? `${leadUser.name} (Team Lead)`
+        : `Student #${team.lead_id} (Team Lead)`;
+      memberNames.unshift(leadLabel);
+    }
+
+    const rawStatus = (idea?.status || 'PENDING').toUpperCase();
+
+    return {
+      id: String(row.id),
+      ideaId: idea?.id ?? null,
+      teamName: team?.team_name || 'Unassigned Team',
+      projectTitle: idea?.title || 'Untitled Project',
+      leaderName: leadUser?.name || 'Not assigned',
+      members: memberNames,
+      contactEmail: leadUser?.email || '',
+      projectStatus: mapIdeaStatusToAssignedLabel(rawStatus),
+      rawStatus,
+    };
+  });
+
+  return {
+    status: 'ready',
+    user,
+    mentor,
+    teams,
+  };
+}
