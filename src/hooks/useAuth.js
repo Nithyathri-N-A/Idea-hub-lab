@@ -61,64 +61,43 @@ export function useAuth() {
         clearPendingAuthState();
         setSession(currentSession);
         setUserProfile(existingProfile);
-        if (existingProfile.role?.toLowerCase() === 'student') {
-          const studentCacheKey = `student_${existingProfile.id}`;
-          let studentRow = null;
+        let studentRow = null;
+        let orgRow = null;
+        let mentorRow = null;
+        const roleLower = existingProfile.role?.toLowerCase();
+
+        if (roleLower === 'student') {
           try {
             studentRow = await getStudentByUserId(existingProfile.id);
             if (studentRow) {
-              setCached(studentCacheKey, studentRow);
+              setCached(`student_${existingProfile.id}`, studentRow);
             }
           } catch {
             studentRow = null;
           }
-          setStudentProfile(studentRow);
-        } else {
-          setStudentProfile(null);
-        }
-        if (existingProfile.role?.toLowerCase() === 'investor') {
-          let orgRow = null;
+        } else if (roleLower === 'investor') {
           try {
             orgRow = await getOrganizationByUserId(existingProfile.id);
           } catch {
             orgRow = null;
           }
-          setOrgProfile(orgRow);
-        } else {
-          setOrgProfile(null);
-        }
-        if (existingProfile.role?.toLowerCase() === 'mentor') {
-          let mentorRow = null;
+        } else if (roleLower === 'mentor') {
           try {
             mentorRow = await getMentorByUserId(existingProfile.id);
           } catch {
             mentorRow = null;
           }
-          setMentorProfile(mentorRow);
-          setCached('last_auth_snapshot', {
-            userProfile: existingProfile,
-            studentProfile: null,
-            orgProfile: null,
-            mentorProfile: mentorRow,
-          });
-        } else {
-          setMentorProfile(null);
-          const roleLower = existingProfile.role?.toLowerCase();
-          setCached('last_auth_snapshot', {
-            userProfile: existingProfile,
-            studentProfile:
-              roleLower === 'student'
-                ? getCached(`student_${existingProfile.id}`)
-                : null,
-            orgProfile:
-              roleLower === 'investor'
-                ? await getOrganizationByUserId(existingProfile.id).catch(
-                    () => null
-                  )
-                : null,
-            mentorProfile: null,
-          });
         }
+
+        setStudentProfile(studentRow);
+        setOrgProfile(orgRow);
+        setMentorProfile(mentorRow);
+        setCached('last_auth_snapshot', {
+          userProfile: existingProfile,
+          studentProfile: studentRow,
+          orgProfile: orgRow,
+          mentorProfile: mentorRow,
+        });
         setNeedsProfileCompletion(false);
         setAuthError('');
         setLoading(false);
@@ -294,6 +273,32 @@ export function useAuth() {
       setCached(`student_${userProfile.id}`, savedRow);
     }
     setStudentProfile(savedRow);
+    setCached('last_auth_snapshot', {
+      userProfile,
+      studentProfile: savedRow,
+      orgProfile,
+      mentorProfile,
+    });
+  };
+
+  const updateCachedOrg = (savedRow) => {
+    setOrgProfile(savedRow);
+    setCached('last_auth_snapshot', {
+      userProfile,
+      studentProfile,
+      orgProfile: savedRow,
+      mentorProfile,
+    });
+  };
+
+  const updateCachedMentor = (savedRow) => {
+    setMentorProfile(savedRow);
+    setCached('last_auth_snapshot', {
+      userProfile,
+      studentProfile,
+      orgProfile,
+      mentorProfile: savedRow,
+    });
   };
 
   const logout = async () => {
@@ -314,9 +319,9 @@ export function useAuth() {
     studentProfile,
     setStudentProfile: updateCachedStudent,
     orgProfile,
-    setOrgProfile,
+    setOrgProfile: updateCachedOrg,
     mentorProfile,
-    setMentorProfile,
+    setMentorProfile: updateCachedMentor,
     loading,
     authError,
     setAuthError,

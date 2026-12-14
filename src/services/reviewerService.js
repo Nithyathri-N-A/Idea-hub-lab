@@ -3,9 +3,14 @@ import { invalidateIdeasCache } from './ideasService';
 import { supabase } from './supabaseClient';
 
 const REVIEWER_QUEUE_CACHE_KEY = 'reviewer_submitted_ideas';
+const AVAILABLE_MENTORS_CACHE_KEY = 'reviewer_available_mentors';
 
 export function getCachedSubmittedIdeasForReview() {
   return getCached(REVIEWER_QUEUE_CACHE_KEY);
+}
+
+export function getCachedAvailableMentors() {
+  return getCached(AVAILABLE_MENTORS_CACHE_KEY);
 }
 
 /**
@@ -215,7 +220,9 @@ export async function fetchAvailableMentors() {
   if (error) {
     throw new Error(error.message || 'Failed to load mentors.');
   }
-  return data || [];
+  const result = data || [];
+  setCached(AVAILABLE_MENTORS_CACHE_KEY, result);
+  return result;
 }
 
 /**

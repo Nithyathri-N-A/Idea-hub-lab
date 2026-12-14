@@ -119,6 +119,9 @@ function StartupHomePage({
 
     loadAll();
 
+    const onFocus = () => loadAll();
+    window.addEventListener('focus', onFocus);
+
     const channel = supabase
       .channel('startup-showcase-rt')
       .on(
@@ -140,9 +143,10 @@ function StartupHomePage({
 
     return () => {
       active = false;
+      window.removeEventListener('focus', onFocus);
       supabase.removeChannel(channel);
     };
-  }, [userId]);
+  }, [userId, activeTab]);
 
   // Track scroll position so top-left brand only appears after scrolling past the hero
   useEffect(() => {
