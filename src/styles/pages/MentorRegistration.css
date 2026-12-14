@@ -247,6 +247,63 @@
   background: var(--primary-tint-soft);
 }
 
+.mentor-error-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  background: var(--error-bg);
+  border: 1px solid var(--error-border);
+  border-left: 5px solid var(--error-border);
+  border-radius: 14px;
+  padding: 1.15rem 1.35rem;
+  margin-bottom: 1.75rem;
+}
+
+.mentor-error-banner-icon {
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  background: var(--error-border);
+  color: var(--surface-white);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mentor-error-banner-content {
+  flex: 1;
+}
+
+.mentor-error-banner-content h2 {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--error-text);
+  margin-bottom: 0.25rem;
+}
+
+.mentor-error-banner-content p {
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: var(--error-text);
+}
+
+.mentor-error-banner-dismiss {
+  flex-shrink: 0;
+  background: var(--surface-white);
+  border: 1.5px solid var(--error-border);
+  color: var(--error-text);
+  border-radius: 8px;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mentor-error-banner-dismiss:hover {
+  background: #fee2e2;
+}
+
 .mentor-card-header {
   display: flex;
   flex-wrap: wrap;
@@ -512,6 +569,18 @@
   color: var(--navy-950);
 }
 
+.mentor-control:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.mentor-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
 @media (max-width: 768px) {
   .mentor-topbar-inner {
     justify-content: center;
@@ -535,7 +604,8 @@
     gap: 1.1rem;
   }
 
-  .mentor-success {
+  .mentor-success,
+  .mentor-error-banner {
     flex-direction: column;
   }
 

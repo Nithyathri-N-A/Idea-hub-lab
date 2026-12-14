@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
-  ASSIGNED_PROJECTS,
   INITIAL_FEEDBACK_ITEMS,
-  RECENT_ACTIVITY,
   SIDEBAR_ITEMS,
 } from '../../data/mentorDashboardData';
+import { getMentorDashboardData } from '../../services/mentorService';
 import '../../styles/pages/MentorDashboard.css';
 
 function NavIcon({ id }) {
@@ -160,7 +159,7 @@ function ProjectCard({ project, onOpenProgress, onOpenFeedback }) {
   );
 }
 
-function MentorDashboard() {
+function MentorDashboard({ userProfile = null }) {
   const [activeNav, setActiveNav] = useState('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [projectFilter, setProjectFilter] = useState('All');
@@ -169,9 +168,43 @@ function MentorDashboard() {
   const [notice, setNotice] = useState('');
   const [loggedOut, setLoggedOut] = useState(false);
 
-  const totalProjects = ASSIGNED_PROJECTS.length;
-  const activeProjects = ASSIGNED_PROJECTS.filter((p) => p.status === 'Active').length;
-  const completedProjects = ASSIGNED_PROJECTS.filter(
+  const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState('');
+  const [dashboardState, setDashboardState] = useState({
+    status: 'ready',
+    user: null,
+    mentor: null,
+    assignedProjects: [],
+    recentActivity: [],
+  });
+
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    setFetchError('');
+    try {
+      const result = await getMentorDashboardData(userProfile?.id ?? null);
+      setDashboardState(result);
+    } catch (err) {
+      setFetchError(
+        err.message || 'Unable to load mentor dashboard data from Supabase.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [userProfile?.id]);
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
+
+  const assignedProjects = dashboardState.assignedProjects;
+  const recentActivity = dashboardState.recentActivity;
+  const currentMentor = dashboardState.mentor;
+  const currentUser = dashboardState.user || userProfile;
+
+  const totalProjects = assignedProjects.length;
+  const activeProjects = assignedProjects.filter((p) => p.status === 'Active').length;
+  const completedProjects = assignedProjects.filter(
     (p) => p.status === 'Completed'
   ).length;
   const pendingFeedbackCount = feedbackItems.filter(
@@ -220,14 +253,17 @@ function MentorDashboard() {
 
   const filteredProjects =
     projectFilter === 'All'
-      ? ASSIGNED_PROJECTS
-      : ASSIGNED_PROJECTS.filter((project) => project.status === projectFilter);
+      ? assignedProjects
+      : assignedProjects.filter((project) => project.status === projectFilter);
 
   const summaryStats = [
     {
       label: 'Total Assigned Projects',
       value: totalProjects,
-      helper: 'Across 6 student innovation teams',
+      helper:
+        totalProjects === 1
+          ? '1 student project assigned'
+          : `Across ${totalProjects} assigned projects`,
       icon: (
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
           <path
@@ -407,12 +443,27 @@ function MentorDashboard() {
                 <div>
                   <span className="mentor-dash-eyebrow">
                     <span className="mentor-dash-eyebrow-dot" aria-hidden="true" />
-                    Mentor Workspace • Idea Lab Hub
+                    {currentMentor
+                      ? `${currentMentor.designation || 'Mentor'}${
+                          currentMentor.organization
+                            ? ` • ${currentMentor.organization}`
+                            : ''
+                        }`
+                      : 'Mentor Workspace • Idea Lab Hub'}
                   </span>
-                  <h1 className="mentor-dash-welcome">Welcome, Mentor!</h1>
+                  <h1 className="mentor-dash-welcome">
+                    {currentUser?.name
+                      ? `Welcome, ${currentUser.name}!`
+                      : 'Welcome, Mentor!'}
+                  </h1>
                   <p className="mentor-dash-subtitle">
-                    Guide student innovation teams, monitor milestone progress, and
-                    share timely feedback.
+                    {currentMentor?.field
+                      ? `Domain: ${currentMentor.field}${
+                          currentMentor.department
+                            ? ` • ${currentMentor.department}`
+                            : ''
+                        }`
+                      : 'Guide student innovation teams, monitor milestone progress, and share timely feedback.'}
                   </p>
                 </div>
 
@@ -448,6 +499,66 @@ function MentorDashboard() {
                 </div>
               )}
 
+              {fetchError && (
+                <div className="mentor-dash-error" role="alert">
+                  <div>
+                    <strong>Unable to load dashboard data</strong>
+                    <p>{fetchError}</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="mentor-dash-secondary-btn"
+                    onClick={loadDashboard}
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+
+              {!loading &&
+                !fetchError &&
+                dashboardState.status === 'unauthenticated' && (
+                  <div className="mentor-dash-notice" role="status">
+                    <span>
+                      No active mentor login session found. Please sign in with a
+                      mentor account to view your assigned projects.
+                    </span>
+                  </div>
+                )}
+
+              {!loading &&
+                !fetchError &&
+                dashboardState.status === 'not_mentor' && (
+                  <div className="mentor-dash-notice" role="status">
+                    <span>
+                      The signed-in account does not have the mentor role. Switch to a
+                      mentor account to view mentor assignments.
+                    </span>
+                  </div>
+                )}
+
+              {!loading &&
+                !fetchError &&
+                dashboardState.status === 'profile_incomplete' && (
+                  <div className="mentor-dash-notice" role="status">
+                    <span>
+                      Your mentor profile is not completed yet. Submit the Mentor
+                      Registration form so admins can assign student teams to you.
+                    </span>
+                  </div>
+                )}
+
+              {loading ? (
+                <section
+                  className="mentor-dash-panel mentor-dash-loading"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <span className="mentor-dash-spinner" aria-hidden="true" />
+                  <p>Loading your Mentor Dashboard from Supabase...</p>
+                </section>
+              ) : (
+                <>
               <section
                 className="mentor-dash-stats-grid"
                 aria-label="Mentor summary statistics"
@@ -510,16 +621,26 @@ function MentorDashboard() {
                       </div>
                     </div>
 
-                    <div className="mentor-dash-projects-grid">
-                      {filteredProjects.map((project) => (
-                        <ProjectCard
-                          key={project.id}
-                          project={project}
-                          onOpenProgress={() => handleSelectNav('team-progress')}
-                          onOpenFeedback={() => handleSelectNav('feedback')}
-                        />
-                      ))}
-                    </div>
+                    {filteredProjects.length === 0 ? (
+                      <div className="mentor-dash-empty">
+                        <p>
+                          {assignedProjects.length === 0
+                            ? 'No projects are assigned to your mentor profile yet.'
+                            : `No ${projectFilter.toLowerCase()} projects found.`}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="mentor-dash-projects-grid">
+                        {filteredProjects.map((project) => (
+                          <ProjectCard
+                            key={project.id}
+                            project={project}
+                            onOpenProgress={() => handleSelectNav('team-progress')}
+                            onOpenFeedback={() => handleSelectNav('feedback')}
+                          />
+                        ))}
+                      </div>
+                    )}
                   </section>
 
                   {activeNav === 'dashboard' && (
@@ -541,24 +662,30 @@ function MentorDashboard() {
                         </div>
                       </div>
 
-                      <ul className="mentor-dash-activity-list">
-                        {RECENT_ACTIVITY.map((activity) => (
-                          <li key={activity.id} className="mentor-dash-activity-item">
-                            <span
-                              className="mentor-dash-activity-dot"
-                              aria-hidden="true"
-                            />
-                            <div>
-                              <p className="mentor-dash-activity-title">
-                                {activity.title}
-                              </p>
-                              <p className="mentor-dash-activity-meta">
-                                {activity.meta}
-                              </p>
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
+                      {recentActivity.length === 0 ? (
+                        <div className="mentor-dash-empty">
+                          <p>No recent activity recorded for your assignments yet.</p>
+                        </div>
+                      ) : (
+                        <ul className="mentor-dash-activity-list">
+                          {recentActivity.map((activity) => (
+                            <li key={activity.id} className="mentor-dash-activity-item">
+                              <span
+                                className="mentor-dash-activity-dot"
+                                aria-hidden="true"
+                              />
+                              <div>
+                                <p className="mentor-dash-activity-title">
+                                  {activity.title}
+                                </p>
+                                <p className="mentor-dash-activity-meta">
+                                  {activity.meta}
+                                </p>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </section>
                   )}
                 </div>
@@ -584,29 +711,35 @@ function MentorDashboard() {
                   </div>
 
                   <div className="mentor-dash-progress-list">
-                    {ASSIGNED_PROJECTS.map((project) => (
-                      <div key={project.id} className="mentor-dash-progress-row">
-                        <div className="mentor-dash-progress-row-info">
-                          <h3>{project.title}</h3>
-                          <p>
-                            <strong>{project.teamName}</strong> • {project.domain} •
-                            Next: {project.nextMilestone} ({project.dueDate})
-                          </p>
-                        </div>
-                        <div className="mentor-dash-progress-row-bar">
-                          <div className="mentor-dash-progress-meta">
-                            <span>{project.status}</span>
-                            <span>{project.progress}%</span>
-                          </div>
-                          <div className="mentor-dash-progress-track">
-                            <div
-                              className="mentor-dash-progress-fill"
-                              style={{ width: `${project.progress}%` }}
-                            />
-                          </div>
-                        </div>
+                    {assignedProjects.length === 0 ? (
+                      <div className="mentor-dash-empty">
+                        <p>No assigned projects to track progress for yet.</p>
                       </div>
-                    ))}
+                    ) : (
+                      assignedProjects.map((project) => (
+                        <div key={project.id} className="mentor-dash-progress-row">
+                          <div className="mentor-dash-progress-row-info">
+                            <h3>{project.title}</h3>
+                            <p>
+                              <strong>{project.teamName}</strong> • {project.domain} •{' '}
+                              {project.nextMilestone} ({project.dueDate})
+                            </p>
+                          </div>
+                          <div className="mentor-dash-progress-row-bar">
+                            <div className="mentor-dash-progress-meta">
+                              <span>{project.status}</span>
+                              <span>{project.progress}%</span>
+                            </div>
+                            <div className="mentor-dash-progress-track">
+                              <div
+                                className="mentor-dash-progress-fill"
+                                style={{ width: `${project.progress}%` }}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </section>
               )}
@@ -707,44 +840,56 @@ function MentorDashboard() {
                     </div>
                   </div>
 
-                  <div className="mentor-dash-projects-grid">
-                    {ASSIGNED_PROJECTS.map((project) => (
-                      <article key={project.id} className="mentor-dash-project-card">
-                        <div className="mentor-dash-project-header">
-                          <span className="mentor-dash-domain-tag">
-                            {project.teamName}
-                          </span>
-                          <span className="mentor-dash-status-badge mentor-dash-status-badge--active">
-                            Lead: {project.lead}
-                          </span>
-                        </div>
-                        <h3 className="mentor-dash-project-title">{project.title}</h3>
-                        <p className="mentor-dash-project-team">
-                          Email:{' '}
-                          <a
-                            href={`mailto:${project.contactEmail}`}
-                            className="mentor-dash-inline-link"
-                          >
-                            {project.contactEmail}
-                          </a>
-                        </p>
-                        <div className="mentor-dash-project-actions">
-                          <button
-                            type="button"
-                            className="mentor-dash-primary-btn"
-                            onClick={() =>
-                              setNotice(
-                                `Check-in invite prepared for ${project.teamName} (${project.lead}).`
-                              )
-                            }
-                          >
-                            Schedule Check-In
-                          </button>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
+                  {assignedProjects.length === 0 ? (
+                    <div className="mentor-dash-empty">
+                      <p>No assigned teams available to contact yet.</p>
+                    </div>
+                  ) : (
+                    <div className="mentor-dash-projects-grid">
+                      {assignedProjects.map((project) => (
+                        <article key={project.id} className="mentor-dash-project-card">
+                          <div className="mentor-dash-project-header">
+                            <span className="mentor-dash-domain-tag">
+                              {project.teamName}
+                            </span>
+                            <span className="mentor-dash-status-badge mentor-dash-status-badge--active">
+                              Lead: {project.lead}
+                            </span>
+                          </div>
+                          <h3 className="mentor-dash-project-title">{project.title}</h3>
+                          <p className="mentor-dash-project-team">
+                            Email:{' '}
+                            {project.contactEmail ? (
+                              <a
+                                href={`mailto:${project.contactEmail}`}
+                                className="mentor-dash-inline-link"
+                              >
+                                {project.contactEmail}
+                              </a>
+                            ) : (
+                              <span>Not available</span>
+                            )}
+                          </p>
+                          <div className="mentor-dash-project-actions">
+                            <button
+                              type="button"
+                              className="mentor-dash-primary-btn"
+                              onClick={() =>
+                                setNotice(
+                                  `Check-in invite prepared for ${project.teamName} (${project.lead}).`
+                                )
+                              }
+                            >
+                              Schedule Check-In
+                            </button>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  )}
                 </section>
+              )}
+                </>
               )}
             </>
           )}

@@ -1,13 +1,7 @@
-import { useEffect, useState } from 'react';
-import {
-  ASSIGNED_PROJECTS_LIST,
-  PROJECT_STATUS_OPTIONS,
-} from '../../data/assignedProjectsData';
+import { useCallback, useEffect, useState } from 'react';
+import { PROJECT_STATUS_OPTIONS } from '../../data/assignedProjectsData';
+import { getMentorAssignedProjects } from '../../services/mentorService';
 import '../../styles/pages/AssignedProjects.css';
-
-const DOMAIN_OPTIONS = Array.from(
-  new Set(ASSIGNED_PROJECTS_LIST.map((project) => project.domain))
-);
 
 function getStatusClassName(status) {
   if (status === 'Completed') {
@@ -19,11 +13,39 @@ function getStatusClassName(status) {
   return 'ap-status-badge ap-status-badge--not-started';
 }
 
-function AssignedProjects() {
+function AssignedProjects({ userProfile = null }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDomain, setSelectedDomain] = useState('All');
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [selectedProject, setSelectedProject] = useState(null);
+
+  const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState('');
+  const [pageState, setPageState] = useState({
+    status: 'ready',
+    user: null,
+    mentor: null,
+    projects: [],
+  });
+
+  const loadAssignedProjects = useCallback(async () => {
+    setLoading(true);
+    setFetchError('');
+    try {
+      const result = await getMentorAssignedProjects(userProfile?.id ?? null);
+      setPageState(result);
+    } catch (err) {
+      setFetchError(
+        err.message || 'Unable to load assigned projects from Supabase.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [userProfile?.id]);
+
+  useEffect(() => {
+    loadAssignedProjects();
+  }, [loadAssignedProjects]);
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -35,7 +57,13 @@ function AssignedProjects() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  const filteredProjects = ASSIGNED_PROJECTS_LIST.filter((project) => {
+  const projectsList = pageState.projects;
+
+  const domainOptions = Array.from(
+    new Set(projectsList.map((project) => project.domain).filter(Boolean))
+  );
+
+  const filteredProjects = projectsList.filter((project) => {
     const matchesTitle = project.title
       .toLowerCase()
       .includes(searchQuery.trim().toLowerCase());
@@ -64,7 +92,13 @@ function AssignedProjects() {
         <div className="ap-hero-inner">
           <span className="ap-eyebrow">
             <span className="ap-eyebrow-dot" aria-hidden="true" />
-            Mentor Workspace • Idea Lab Hub
+            {pageState.mentor
+              ? `${pageState.mentor.designation || 'Mentor'}${
+                  pageState.mentor.organization
+                    ? ` • ${pageState.mentor.organization}`
+                    : ''
+                }`
+              : 'Mentor Workspace • Idea Lab Hub'}
           </span>
           <h1 className="ap-title">Assigned Projects</h1>
           <p className="ap-subtitle">
@@ -75,6 +109,49 @@ function AssignedProjects() {
       </header>
 
       <main className="ap-main">
+        {fetchError && (
+          <section className="ap-error" role="alert">
+            <div>
+              <strong>Unable to load assigned projects</strong>
+              <p>{fetchError}</p>
+            </div>
+            <button
+              type="button"
+              className="ap-clear-btn"
+              onClick={loadAssignedProjects}
+            >
+              Retry
+            </button>
+          </section>
+        )}
+
+        {!loading && !fetchError && pageState.status === 'unauthenticated' && (
+          <section className="ap-notice" role="status">
+            <p>
+              No active mentor login session found. Please sign in with a mentor
+              account to view projects assigned to you.
+            </p>
+          </section>
+        )}
+
+        {!loading && !fetchError && pageState.status === 'not_mentor' && (
+          <section className="ap-notice" role="status">
+            <p>
+              The signed-in account does not have the mentor role. Switch to a
+              mentor account to view assigned projects.
+            </p>
+          </section>
+        )}
+
+        {!loading && !fetchError && pageState.status === 'profile_incomplete' && (
+          <section className="ap-notice" role="status">
+            <p>
+              Your mentor profile is not completed yet. Complete Mentor
+              Registration so student projects can be assigned to you.
+            </p>
+          </section>
+        )}
+
         <section className="ap-toolbar-card" aria-label="Search and filter projects">
           <div className="ap-controls-grid">
             <div className="ap-control-group ap-control-group--search">
@@ -106,6 +183,7 @@ function AssignedProjects() {
                   placeholder="Search projects by title..."
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.target.value)}
+                  disabled={loading}
                 />
               </div>
             </div>
@@ -119,9 +197,10 @@ function AssignedProjects() {
                 className="ap-select"
                 value={selectedDomain}
                 onChange={(event) => setSelectedDomain(event.target.value)}
+                disabled={loading}
               >
                 <option value="All">All Domains</option>
-                {DOMAIN_OPTIONS.map((domain) => (
+                {domainOptions.map((domain) => (
                   <option key={domain} value={domain}>
                     {domain}
                   </option>
@@ -138,6 +217,7 @@ function AssignedProjects() {
                 className="ap-select"
                 value={selectedStatus}
                 onChange={(event) => setSelectedStatus(event.target.value)}
+                disabled={loading}
               >
                 <option value="All">All Statuses</option>
                 {PROJECT_STATUS_OPTIONS.map((status) => (
@@ -152,7 +232,7 @@ function AssignedProjects() {
           <div className="ap-results-bar">
             <p className="ap-results-count">
               Showing <strong>{filteredProjects.length}</strong> of{' '}
-              <strong>{ASSIGNED_PROJECTS_LIST.length}</strong> assigned projects
+              <strong>{projectsList.length}</strong> assigned projects
             </p>
             {hasActiveFilters && (
               <button
@@ -166,20 +246,32 @@ function AssignedProjects() {
           </div>
         </section>
 
-        {filteredProjects.length === 0 ? (
+        {loading ? (
+          <section className="ap-loading" role="status" aria-live="polite">
+            <span className="ap-spinner" aria-hidden="true" />
+            <p>Loading your assigned projects from Supabase...</p>
+          </section>
+        ) : filteredProjects.length === 0 ? (
           <section className="ap-empty-state" role="status">
-            <h2>No matching projects found</h2>
+            <h2>
+              {projectsList.length === 0
+                ? 'No assigned projects yet'
+                : 'No matching projects found'}
+            </h2>
             <p>
-              Try adjusting your search keywords or clearing the selected domain and
-              status filters.
+              {projectsList.length === 0
+                ? 'Projects linked to your mentor profile in mentor_assignments will appear here.'
+                : 'Try adjusting your search keywords or clearing the selected domain and status filters.'}
             </p>
-            <button
-              type="button"
-              className="ap-primary-btn"
-              onClick={resetFilters}
-            >
-              Reset Filters
-            </button>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                className="ap-primary-btn"
+                onClick={resetFilters}
+              >
+                Reset Filters
+              </button>
+            )}
           </section>
         ) : (
           <section className="ap-projects-grid" aria-label="Assigned project cards">
@@ -206,6 +298,14 @@ function AssignedProjects() {
                       {project.teamMemberCount}{' '}
                       {project.teamMemberCount === 1 ? 'Member' : 'Members'}
                     </span>
+                  </div>
+                  <div className="ap-team-item">
+                    <span className="ap-team-label">Team Lead</span>
+                    <span className="ap-team-value">{project.teamLead}</span>
+                  </div>
+                  <div className="ap-team-item">
+                    <span className="ap-team-label">Assigned On</span>
+                    <span className="ap-team-value">{project.assignedDate}</span>
                   </div>
                 </div>
 
@@ -242,7 +342,7 @@ function AssignedProjects() {
                 <div className="ap-modal-badges">
                   <span className="ap-domain-pill">{selectedProject.domain}</span>
                   <span className={getStatusClassName(selectedProject.status)}>
-                    {selectedProject.status}
+                    {selectedProject.status} ({selectedProject.rawStatus})
                   </span>
                 </div>
                 <h2 id="project-modal-title" className="ap-modal-title">
@@ -273,19 +373,23 @@ function AssignedProjects() {
                 </div>
                 <div className="ap-modal-meta-card">
                   <span className="ap-team-label">Team Size</span>
-                  <strong>{selectedProject.teamMemberCount} Members</strong>
+                  <strong>
+                    {selectedProject.teamMemberCount}{' '}
+                    {selectedProject.teamMemberCount === 1 ? 'Member' : 'Members'}
+                  </strong>
                 </div>
                 <div className="ap-modal-meta-card">
                   <span className="ap-team-label">Timeline</span>
                   <strong>
-                    {selectedProject.startDate} – {selectedProject.targetDate}
+                    Created {selectedProject.startDate} • Assigned{' '}
+                    {selectedProject.assignedDate}
                   </strong>
                 </div>
               </div>
 
               <div className="ap-modal-section">
                 <div className="ap-progress-header">
-                  <span>Completion Progress</span>
+                  <span>Completion Progress (Status Placeholder)</span>
                   <span>{selectedProject.progress}%</span>
                 </div>
                 <div className="ap-progress-track" aria-hidden="true">
@@ -298,20 +402,32 @@ function AssignedProjects() {
 
               <div className="ap-modal-section">
                 <h3>Team Members</h3>
-                <ul className="ap-detail-list">
-                  {selectedProject.teamMembers.map((member) => (
-                    <li key={member}>{member}</li>
-                  ))}
-                </ul>
+                {selectedProject.teamMembers.length === 0 ? (
+                  <p className="ap-modal-placeholder">
+                    No members listed in team_members for this team yet.
+                  </p>
+                ) : (
+                  <ul className="ap-detail-list">
+                    {selectedProject.teamMembers.map((member) => (
+                      <li key={member}>{member}</li>
+                    ))}
+                  </ul>
+                )}
               </div>
 
               <div className="ap-modal-section">
-                <h3>Key Objectives</h3>
-                <ul className="ap-detail-list">
-                  {selectedProject.objectives.map((objective) => (
-                    <li key={objective}>{objective}</li>
-                  ))}
-                </ul>
+                <h3>Problem &amp; Solution Overview</h3>
+                {selectedProject.objectives.length === 0 ? (
+                  <p className="ap-modal-placeholder">
+                    Problem statement and solution details have not been added yet.
+                  </p>
+                ) : (
+                  <ul className="ap-detail-list">
+                    {selectedProject.objectives.map((objective) => (
+                      <li key={objective}>{objective}</li>
+                    ))}
+                  </ul>
+                )}
               </div>
 
               <div className="ap-modal-update">
@@ -319,12 +435,16 @@ function AssignedProjects() {
                 <p>{selectedProject.latestUpdate}</p>
                 <p className="ap-contact-line">
                   Team Contact:{' '}
-                  <a
-                    href={`mailto:${selectedProject.contactEmail}`}
-                    className="ap-inline-link"
-                  >
-                    {selectedProject.contactEmail}
-                  </a>
+                  {selectedProject.contactEmail ? (
+                    <a
+                      href={`mailto:${selectedProject.contactEmail}`}
+                      className="ap-inline-link"
+                    >
+                      {selectedProject.contactEmail}
+                    </a>
+                  ) : (
+                    <span>Not available</span>
+                  )}
                 </p>
               </div>
             </div>
