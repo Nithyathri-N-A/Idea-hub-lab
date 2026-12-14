@@ -2,10 +2,13 @@ import { useEffect, useState } from 'react';
 import BrandTitle from '../../components/BrandTitle';
 import InteractiveLogo from '../../components/InteractiveLogo';
 import {
+  fetchCompanySelectedStories,
   fetchPublishedIdeas,
+  getCachedCompanySelectedStories,
   getCachedPublishedIdeas,
-  SHOWCASE_IDEAS,
+  toggleIdeaUpvote,
 } from '../../services/ideasService';
+import { supabase } from '../../services/supabaseClient';
 import '../../styles/pages/StartupHomePage.css';
 
 const ROLE_SHOWCASES = [
@@ -50,39 +53,6 @@ const ROLE_SHOWCASES = [
   },
 ];
 
-const SUCCESS_STORIES = [
-  {
-    id: 1,
-    tag: 'Funded & Deployed',
-    title: 'Smart Campus Energy Grid',
-    team: 'Team GreenPulse • KLE Tech',
-    partner: 'EcoGrid Ventures',
-    impact: '28% energy reduction across 4 academic blocks',
-    story:
-      'Started as a 2nd-year hostel idea, matched with IoT mentors on Idea Lab Hub, and piloted across campus buildings within 8 weeks.',
-  },
-  {
-    id: 2,
-    tag: 'Industry Partnership',
-    title: 'MediTrack Rural Triage',
-    team: 'Team CareBridge',
-    partner: 'CareBridge Health',
-    impact: '3x faster patient routing in rural clinics',
-    story:
-      'Selected by reviewers in Sprint 2, paired with healthcare mentors, and adopted for field testing by a regional clinic network.',
-  },
-  {
-    id: 3,
-    tag: 'Incubated Startup',
-    title: 'AgriSense Cold-Chain Guard',
-    team: 'Team FreshRoute',
-    partner: 'FreshRoute Logistics',
-    impact: '40% drop in transit spoilage alerts',
-    story:
-      'Built in response to an industry problem statement posted on Idea Lab Hub, winning seed mentorship and hardware grant support.',
-  },
-];
-
 const ROLE_WORKSPACE_LABELS = {
   student: 'Student Workspace',
   mentor: 'Mentor Dashboard',
@@ -92,6 +62,7 @@ const ROLE_WORKSPACE_LABELS = {
 
 function StartupHomePage({
   isAuthenticated = false,
+  userId = null,
   userRole = '',
   userName = '',
   onNavigateWithFade,
@@ -121,7 +92,10 @@ function StartupHomePage({
 
   const tabFadeClass = `page-fade-shell${tabFadingOut ? ' page-fade-shell--exiting' : ''}`;
   const [ideas, setIdeas] = useState(
-    () => getCachedPublishedIdeas() || SHOWCASE_IDEAS
+    () => getCachedPublishedIdeas() || []
+  );
+  const [stories, setStories] = useState(
+    () => getCachedCompanySelectedStories() || []
   );
   const [selectedDomain, setSelectedDomain] = useState('All');
   const [upvotedIds, setUpvotedIds] = useState([]);
@@ -129,15 +103,46 @@ function StartupHomePage({
 
   useEffect(() => {
     let active = true;
-    fetchPublishedIdeas().then((list) => {
-      if (active && list?.length) {
-        setIdeas(list);
-      }
-    });
+    const loadAll = () => {
+      fetchPublishedIdeas(userId).then((list) => {
+        if (active) {
+          setIdeas(list || []);
+          setUpvotedIds(
+            (list || []).filter((i) => i.hasUpvoted).map((i) => i.id)
+          );
+        }
+      });
+      fetchCompanySelectedStories().then((list) => {
+        if (active) setStories(list || []);
+      });
+    };
+
+    loadAll();
+
+    const channel = supabase
+      .channel('startup-showcase-rt')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'ideas' },
+        () => loadAll()
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'investor_interests' },
+        () => loadAll()
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'idea_upvotes' },
+        () => loadAll()
+      )
+      .subscribe();
+
     return () => {
       active = false;
+      supabase.removeChannel(channel);
     };
-  }, []);
+  }, [userId]);
 
   // Track scroll position so top-left brand only appears after scrolling past the hero
   useEffect(() => {
@@ -179,18 +184,41 @@ function StartupHomePage({
       ? ideas
       : ideas.filter((idea) => idea.domain === selectedDomain);
 
-  const handleUpvote = (ideaId) => {
-    if (!isAuthenticated) {
+  const handleUpvote = async (ideaId) => {
+    if (!isAuthenticated || !userId) {
       setLoginPromptIdeaId(ideaId);
       return;
     }
 
     setLoginPromptIdeaId(null);
+    const currentlyUpvoted = upvotedIds.includes(ideaId);
+
+    // Optimistic UI update
     setUpvotedIds((prev) =>
-      prev.includes(ideaId)
-        ? prev.filter((id) => id !== ideaId)
-        : [...prev, ideaId]
+      currentlyUpvoted ? prev.filter((id) => id !== ideaId) : [...prev, ideaId]
     );
+    setIdeas((prev) =>
+      prev.map((item) =>
+        item.id === ideaId
+          ? {
+              ...item,
+              upvotes: Math.max(
+                0,
+                (item.upvotes || 0) + (currentlyUpvoted ? -1 : 1)
+              ),
+              hasUpvoted: !currentlyUpvoted,
+            }
+          : item
+      )
+    );
+
+    try {
+      await toggleIdeaUpvote({ ideaId, userId, currentlyUpvoted });
+    } catch {
+      const fresh = await fetchPublishedIdeas(userId);
+      setIdeas(fresh || []);
+      setUpvotedIds((fresh || []).filter((i) => i.hasUpvoted).map((i) => i.id));
+    }
   };
 
   const showTopLeftBrand =
@@ -405,24 +433,33 @@ function StartupHomePage({
             </p>
           </section>
 
-          <section className="startup-stories-grid">
-            {SUCCESS_STORIES.map((story, idx) => (
-              <article
-                key={story.id}
-                className="startup-story-card reveal-on-scroll"
-                style={{ transitionDelay: `${idx * 0.1}s` }}
-              >
-                <div className="startup-idea-top">
-                  <span className="startup-domain-tag">{story.tag}</span>
-                  <span className="startup-selected-tag">{story.partner}</span>
-                </div>
-                <h3>{story.title}</h3>
-                <p className="startup-story-team">{story.team}</p>
-                <p className="startup-story-text">{story.story}</p>
-                <div className="startup-story-impact">{story.impact}</div>
-              </article>
-            ))}
-          </section>
+          {stories.length === 0 ? (
+            <div className="startup-login-prompt" role="status">
+              <span>
+                No company-selected success stories yet. Ideas selected by
+                companies and investors will appear here automatically.
+              </span>
+            </div>
+          ) : (
+            <section className="startup-stories-grid">
+              {stories.map((story, idx) => (
+                <article
+                  key={story.id}
+                  className="startup-story-card reveal-on-scroll is-visible"
+                  style={{ transitionDelay: `${idx * 0.1}s` }}
+                >
+                  <div className="startup-idea-top">
+                    <span className="startup-domain-tag">{story.tag}</span>
+                    <span className="startup-selected-tag">{story.partner}</span>
+                  </div>
+                  <h3>{story.title}</h3>
+                  <p className="startup-story-team">{story.team}</p>
+                  <p className="startup-story-text">{story.story}</p>
+                  <div className="startup-story-impact">{story.impact}</div>
+                </article>
+              ))}
+            </section>
+          )}
         </main>
       )}
 
@@ -430,13 +467,13 @@ function StartupHomePage({
       {activeTab === 'ideas' && (
         <main key="ideas" className={`startup-main startup-tab-enter ${tabFadeClass}`}>
           <section className="startup-subpage-hero reveal-on-scroll is-visible">
-            <span className="startup-pill">Published Innovations</span>
+            <span className="startup-pill">Reviewer Selected</span>
             <h1 className="startup-display-h1">
-              Featured &amp; Company-Selected Ideas
+              Reviewer-Selected Student Ideas
             </h1>
             <p className="startup-display-p">
-              Browse reviewer-approved student innovations and upvote the ideas
-              you believe in.
+              Browse student innovations selected by our reviewing team and
+              upvote the ideas you believe in.
             </p>
           </section>
 
@@ -471,10 +508,18 @@ function StartupHomePage({
             </div>
           )}
 
-          <section className="startup-ideas-grid">
-            {filteredIdeas.map((idea, idx) => {
+          {filteredIdeas.length === 0 ? (
+            <div className="startup-login-prompt" role="status">
+              <span>
+                No published ideas available yet. Once mentors publish approved
+                projects, they will appear here in real time.
+              </span>
+            </div>
+          ) : (
+            <section className="startup-ideas-grid">
+              {filteredIdeas.map((idea, idx) => {
               const isUpvoted = isAuthenticated && upvotedIds.includes(idea.id);
-              const displayCount = idea.upvotes + (isUpvoted ? 1 : 0);
+              const displayCount = idea.upvotes || 0;
 
               return (
                 <article
@@ -513,8 +558,9 @@ function StartupHomePage({
                   </div>
                 </article>
               );
-            })}
-          </section>
+              })}
+            </section>
+          )}
         </main>
       )}
     </div>

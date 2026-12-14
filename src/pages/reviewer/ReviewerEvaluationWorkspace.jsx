@@ -4,19 +4,16 @@ import {
   assignMentorToIdea,
   fetchAvailableMentors,
   submitIdeaReview,
-  toggleIdeaPublished,
 } from '../../services/reviewerService';
 
 function ReviewerEvaluationWorkspace({ idea, onUpdated, onBack }) {
   const [decision, setDecision] = useState('SELECTED');
   const [remarks, setRemarks] = useState('');
-  const [publishToShowcase, setPublishToShowcase] = useState(true);
 
   const [mentors, setMentors] = useState([]);
   const [selectedMentorId, setSelectedMentorId] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
-  const [togglingPublish, setTogglingPublish] = useState(false);
   const [assigningMentor, setAssigningMentor] = useState(false);
 
   const [reviewError, setReviewError] = useState('');
@@ -60,7 +57,6 @@ function ReviewerEvaluationWorkspace({ idea, onUpdated, onBack }) {
         ideaId: idea.id,
         decision,
         remarks,
-        publishToShowcase: decision === 'SELECTED' ? publishToShowcase : false,
       });
       setRemarks('');
       if (onUpdated) await onUpdated();
@@ -71,28 +67,6 @@ function ReviewerEvaluationWorkspace({ idea, onUpdated, onBack }) {
       setReviewError(err.message || 'Could not submit review.');
     } finally {
       setSubmitting(false);
-    }
-  };
-
-  const handleTogglePublish = async () => {
-    setReviewError('');
-    setReviewMsg('');
-    setTogglingPublish(true);
-    try {
-      await toggleIdeaPublished({
-        ideaId: idea.id,
-        isPublished: !idea.is_published,
-      });
-      if (onUpdated) await onUpdated();
-      setReviewMsg(
-        !idea.is_published
-          ? 'Idea published to the public Startup Showcase!'
-          : 'Idea removed from the public Startup Showcase.'
-      );
-    } catch (err) {
-      setReviewError(err.message || 'Could not update publish status.');
-    } finally {
-      setTogglingPublish(false);
     }
   };
 
@@ -135,27 +109,6 @@ function ReviewerEvaluationWorkspace({ idea, onUpdated, onBack }) {
         >
           ← Back to Review Queue
         </button>
-
-        {isSelected && (
-          <div className="sideas-topbar-actions">
-            <button
-              type="button"
-              className={
-                idea.is_published
-                  ? 'sideas-secondary-btn'
-                  : 'sideas-primary-btn'
-              }
-              onClick={handleTogglePublish}
-              disabled={togglingPublish}
-            >
-              {togglingPublish
-                ? 'Updating...'
-                : idea.is_published
-                  ? 'Unpublish from Showcase'
-                  : 'Publish to Showcase'}
-            </button>
-          </div>
-        )}
       </div>
 
       {/* Hero Header Card */}
@@ -341,47 +294,16 @@ function ReviewerEvaluationWorkspace({ idea, onUpdated, onBack }) {
 
           {!isReviewed ? (
             <form className="sideas-edit-stack" onSubmit={handleSubmitReview}>
-              <div className="sideas-grid-2">
-                <div className="sideas-field">
-                  <label>Final Decision *</label>
-                  <CustomSelect
-                    value={decision}
-                    onChange={(val) => setDecision(val)}
-                    options={[
-                      { value: 'SELECTED', label: 'Select Idea (Approve)' },
-                      { value: 'REJECTED', label: 'Reject Idea' },
-                    ]}
-                  />
-                </div>
-                {decision === 'SELECTED' && (
-                  <div
-                    className="sideas-field"
-                    style={{ justifyContent: 'flex-end' }}
-                  >
-                    <label
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '0.55rem',
-                        cursor: 'pointer',
-                        padding: '0.72rem 0.95rem',
-                        borderRadius: 'var(--radius-md)',
-                        border: '1.5px solid var(--color-border)',
-                        background: '#f8fafc',
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={publishToShowcase}
-                        onChange={(e) =>
-                          setPublishToShowcase(e.target.checked)
-                        }
-                        style={{ width: 'auto' }}
-                      />
-                      Publish to Public Showcase
-                    </label>
-                  </div>
-                )}
+              <div className="sideas-field">
+                <label>Final Decision *</label>
+                <CustomSelect
+                  value={decision}
+                  onChange={(val) => setDecision(val)}
+                  options={[
+                    { value: 'SELECTED', label: 'Select Idea (Approve)' },
+                    { value: 'REJECTED', label: 'Reject Idea' },
+                  ]}
+                />
               </div>
 
               <div className="sideas-field">

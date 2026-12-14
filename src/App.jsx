@@ -9,15 +9,14 @@ import LoginPage from './pages/auth/LoginPage';
 import RoleSelectionPage from './pages/auth/RoleSelectionPage';
 import SignupPage from './pages/auth/SignupPage';
 
+import MessagesPage from './pages/shared/MessagesPage';
 import SettingsPage from './pages/shared/SettingsPage';
 import StartupHomePage from './pages/shared/StartupHomePage';
 
-import AssignedProjects from './pages/mentor/AssignedProjects';
-import ContactTeams from './pages/mentor/ContactTeams';
 import MentorDashboard from './pages/mentor/MentorDashboard';
-import MentorFeedback from './pages/mentor/MentorFeedback';
-import MentorRegistration from './pages/mentor/MentorRegistration';
-import TeamProgress from './pages/mentor/TeamProgress';
+import MentorProfilePage from './pages/mentor/MentorProfilePage';
+import MentorRegistrationPage from './pages/mentor/MentorRegistrationPage';
+import { getMentorProfileCompletion } from './services/mentorService';
 
 import StudentIdeasPage from './pages/student/StudentIdeasPage';
 import StudentProfile from './pages/student/StudentProfile';
@@ -43,6 +42,7 @@ const ROLE_NAVIGATION = {
       { id: 'student-profile', label: 'My Profile' },
       { id: 'student-ideas', label: 'My Ideas' },
       { id: 'student-teams', label: 'Teams' },
+      { id: 'messages', label: 'Messages' },
     ],
   },
   mentor: {
@@ -50,12 +50,9 @@ const ROLE_NAVIGATION = {
     defaultDashboard: 'mentor-dashboard',
     items: [
       { id: 'home', label: 'Home' },
-      { id: 'mentor-dashboard', label: 'Dashboard' },
-      { id: 'assigned-projects', label: 'Assigned Projects' },
-      { id: 'team-progress', label: 'Team Progress' },
-      { id: 'feedback', label: 'Feedback' },
-      { id: 'contact-teams', label: 'Contact Teams' },
-      { id: 'mentor-registration', label: 'Mentor Registration' },
+      { id: 'mentor-dashboard', label: 'Assigned Ideas' },
+      { id: 'mentor-profile', label: 'My Profile' },
+      { id: 'messages', label: 'Messages' },
     ],
   },
   investor: {
@@ -66,6 +63,7 @@ const ROLE_NAVIGATION = {
       { id: 'investor-dashboard', label: 'Published Ideas' },
       { id: 'industry-problems', label: 'Industry Problems' },
       { id: 'investor-profile', label: 'Company Profile' },
+      { id: 'messages', label: 'Messages' },
     ],
   },
   reviewer: {
@@ -86,6 +84,8 @@ function App() {
     setStudentProfile,
     orgProfile,
     setOrgProfile,
+    mentorProfile,
+    setMentorProfile,
     loading,
     authError,
     setAuthError,
@@ -101,19 +101,24 @@ function App() {
   const [activePage, setActivePage] = useState('home');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isFadingOut, setIsFadingOut] = useState(false);
-  const [minLoadElapsed, setMinLoadElapsed] = useState(false);
+  const [minLoadElapsed, setMinLoadElapsed] = useState(() =>
+    Boolean(userProfile)
+  );
   const [skippedStudentReg, setSkippedStudentReg] = useState(false);
   const [showStudentOnboarding, setShowStudentOnboarding] = useState(false);
   const [skippedInvestorReg, setSkippedInvestorReg] = useState(false);
   const [showInvestorOnboarding, setShowInvestorOnboarding] = useState(false);
+  const [skippedMentorReg, setSkippedMentorReg] = useState(false);
+  const [showMentorOnboarding, setShowMentorOnboarding] = useState(false);
   const fadeTimerRef = useRef(null);
 
   useEffect(() => {
+    if (minLoadElapsed) return undefined;
     const timer = setTimeout(() => {
       setMinLoadElapsed(true);
     }, 4000);
     return () => clearTimeout(timer);
-  }, []);
+  }, [minLoadElapsed]);
 
   useEffect(() => {
     if (authError && (!session || !userProfile) && authView === 'startup') {
@@ -341,6 +346,45 @@ function App() {
     );
   }
 
+  // Step 3c: Mentor Registration Gate (with Skip option)
+  const mentorCompletion =
+    normalizedRole === 'mentor'
+      ? getMentorProfileCompletion(mentorProfile)
+      : { isComplete: true, percent: 100, missingFields: [] };
+
+  if (
+    normalizedRole === 'mentor' &&
+    ((!mentorCompletion.isComplete && !skippedMentorReg) ||
+      showMentorOnboarding)
+  ) {
+    return (
+      <div
+        key="mentor-onboarding"
+        className={`${fadeClass} page-transition-enter`}
+      >
+        <MentorRegistrationPage
+          userProfile={userProfile}
+          existingMentor={mentorProfile}
+          onSuccess={(savedRow) => {
+            navigateWithFade(() => {
+              setMentorProfile(savedRow);
+              setSkippedMentorReg(false);
+              setShowMentorOnboarding(false);
+              setActivePage('home');
+            });
+          }}
+          onSkip={() => {
+            navigateWithFade(() => {
+              setSkippedMentorReg(true);
+              setShowMentorOnboarding(false);
+              setActivePage('home');
+            });
+          }}
+        />
+      </div>
+    );
+  }
+
   const roleConfig = ROLE_NAVIGATION[normalizedRole];
   const dynamicRoleItems =
     normalizedRole === 'student' && !studentCompletion.isComplete
@@ -359,7 +403,15 @@ function App() {
               label: `Complete Profile (${investorCompletion.percent}%)`,
             },
           ]
-        : roleConfig.items;
+        : normalizedRole === 'mentor' && !mentorCompletion.isComplete
+          ? [
+              ...roleConfig.items,
+              {
+                id: 'complete-mentor-profile',
+                label: `Complete Profile (${mentorCompletion.percent}%)`,
+              },
+            ]
+          : roleConfig.items;
 
   const allowedIds = new Set([
     ...dynamicRoleItems.map((item) => item.id),
@@ -382,6 +434,13 @@ function App() {
       });
       return;
     }
+    if (id === 'complete-mentor-profile') {
+      navigateWithFade(() => {
+        setShowMentorOnboarding(true);
+        setMobileMenuOpen(false);
+      });
+      return;
+    }
     if (id === currentPage) {
       setMobileMenuOpen(false);
       return;
@@ -397,6 +456,7 @@ function App() {
       return (
         <StartupHomePage
           isAuthenticated
+          userId={userProfile.id}
           userRole={normalizedRole}
           userName={userProfile.name}
           onNavigateWithFade={navigateWithFade}
@@ -413,6 +473,18 @@ function App() {
           userProfile={userProfile}
           roleLabel={roleConfig.label}
           onLogout={handleLogout}
+        />
+      );
+    }
+
+    if (currentPage === 'messages') {
+      return (
+        <MessagesPage
+          role={normalizedRole}
+          userProfile={userProfile}
+          studentProfile={studentProfile}
+          mentorProfile={mentorProfile}
+          orgProfile={orgProfile}
         />
       );
     }
@@ -455,12 +527,24 @@ function App() {
 
     // Strict Mentor-Only Interface
     if (normalizedRole === 'mentor') {
-      if (currentPage === 'assigned-projects') return <AssignedProjects />;
-      if (currentPage === 'team-progress') return <TeamProgress />;
-      if (currentPage === 'feedback') return <MentorFeedback />;
-      if (currentPage === 'contact-teams') return <ContactTeams />;
-      if (currentPage === 'mentor-registration') return <MentorRegistration />;
-      return <MentorDashboard />;
+      if (currentPage === 'mentor-profile') {
+        return (
+          <MentorProfilePage
+            userProfile={userProfile}
+            mentorProfile={mentorProfile}
+            onMentorSaved={(savedRow) => setMentorProfile(savedRow)}
+          />
+        );
+      }
+      return (
+        <MentorDashboard
+          userProfile={userProfile}
+          mentorProfile={mentorProfile}
+          onCompleteProfile={() =>
+            navigateWithFade(() => setShowMentorOnboarding(true))
+          }
+        />
+      );
     }
 
     // Strict Investor-Only Interface
@@ -486,6 +570,7 @@ function App() {
       }
       return (
         <InvestorDashboard
+          userProfile={userProfile}
           orgProfile={orgProfile}
           onCompleteProfile={() =>
             navigateWithFade(() => setShowInvestorOnboarding(true))

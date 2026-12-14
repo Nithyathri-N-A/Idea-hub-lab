@@ -175,6 +175,27 @@ CREATE TABLE public.investor_interests (
   CONSTRAINT uq_investor_idea UNIQUE (org_id, idea_id)
 );
 
+-- 15. Idea Upvotes Table
+CREATE TABLE public.idea_upvotes (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  idea_id INTEGER NOT NULL REFERENCES public.ideas(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT uq_idea_user_upvote UNIQUE (idea_id, user_id)
+);
+
+-- 16. Real-Time Chat Messages Table
+CREATE TABLE public.chat_messages (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  idea_id INTEGER NOT NULL REFERENCES public.ideas(id) ON DELETE CASCADE,
+  channel_type VARCHAR(30) NOT NULL,
+  org_id INTEGER REFERENCES public.organizations(id) ON DELETE CASCADE,
+  sender_user_id INTEGER NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  sender_role VARCHAR(30) NOT NULL,
+  message TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- ====================================================================
 -- ROW LEVEL SECURITY (RLS) POLICIES
 -- ====================================================================

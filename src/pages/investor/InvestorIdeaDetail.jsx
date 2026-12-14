@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import CustomSelect from '../../components/CustomSelect';
+import InlineChatBox from '../../components/InlineChatBox';
 import {
   removeInvestorInterest,
   saveInvestorInterest,
@@ -7,6 +8,7 @@ import {
 
 function InvestorIdeaDetail({
   idea,
+  userProfile,
   orgProfile,
   onCompleteProfile,
   onUpdated,
@@ -561,6 +563,27 @@ function InvestorIdeaDetail({
             </form>
           )}
         </section>
+
+        {/* 6. Real-Time Chat with Project Mentors */}
+        {orgProfile?.id && assignments.length > 0 && (
+          <section className="sideas-section-card">
+            <div className="sideas-section-header">
+              <div>
+                <span className="sideas-section-kicker">Real-Time Messaging</span>
+                <h3>Chat with Project Mentors</h3>
+              </div>
+            </div>
+            <InlineChatBox
+              ideaId={idea.id}
+              channelType="INVESTOR_MENTOR"
+              orgId={orgProfile.id}
+              currentUserId={userProfile?.id}
+              currentRole="investor"
+              title={`${orgProfile.org_name} ↔ Project Mentors`}
+              subtitle={`Discuss "${idea.title}" directly with assigned mentors`}
+            />
+          </section>
+        )}
       </div>
     </div>
   );

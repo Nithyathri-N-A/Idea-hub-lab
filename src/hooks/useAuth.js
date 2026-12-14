@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { supabase } from '../services/supabaseClient';
-import { clearAllCache, setCached } from '../services/cacheService';
+import { clearAllCache, getCached, setCached } from '../services/cacheService';
 import {
   clearPendingAuthState,
   createUserProfile,
@@ -12,14 +12,27 @@ import {
 } from '../services/authService';
 import { getStudentByUserId } from '../services/studentService';
 import { getOrganizationByUserId } from '../services/investorService';
+import { getMentorByUserId } from '../services/mentorService';
 import { validateName, validatePhone } from '../utils/authValidation';
 
 export function useAuth() {
-  const [session, setSession] = useState(null);
-  const [userProfile, setUserProfile] = useState(null);
-  const [studentProfile, setStudentProfile] = useState(null);
-  const [orgProfile, setOrgProfile] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const cachedAuth = getCached('last_auth_snapshot');
+  const [session, setSession] = useState(
+    () => (cachedAuth?.userProfile ? { cached: true } : null)
+  );
+  const [userProfile, setUserProfile] = useState(
+    () => cachedAuth?.userProfile || null
+  );
+  const [studentProfile, setStudentProfile] = useState(
+    () => cachedAuth?.studentProfile || null
+  );
+  const [orgProfile, setOrgProfile] = useState(
+    () => cachedAuth?.orgProfile || null
+  );
+  const [mentorProfile, setMentorProfile] = useState(
+    () => cachedAuth?.mentorProfile || null
+  );
+  const [loading, setLoading] = useState(() => !cachedAuth?.userProfile);
   const [authError, setAuthError] = useState('');
   const [needsProfileCompletion, setNeedsProfileCompletion] = useState(false);
 
@@ -73,6 +86,38 @@ export function useAuth() {
           setOrgProfile(orgRow);
         } else {
           setOrgProfile(null);
+        }
+        if (existingProfile.role?.toLowerCase() === 'mentor') {
+          let mentorRow = null;
+          try {
+            mentorRow = await getMentorByUserId(existingProfile.id);
+          } catch {
+            mentorRow = null;
+          }
+          setMentorProfile(mentorRow);
+          setCached('last_auth_snapshot', {
+            userProfile: existingProfile,
+            studentProfile: null,
+            orgProfile: null,
+            mentorProfile: mentorRow,
+          });
+        } else {
+          setMentorProfile(null);
+          const roleLower = existingProfile.role?.toLowerCase();
+          setCached('last_auth_snapshot', {
+            userProfile: existingProfile,
+            studentProfile:
+              roleLower === 'student'
+                ? getCached(`student_${existingProfile.id}`)
+                : null,
+            orgProfile:
+              roleLower === 'investor'
+                ? await getOrganizationByUserId(existingProfile.id).catch(
+                    () => null
+                  )
+                : null,
+            mentorProfile: null,
+          });
         }
         setNeedsProfileCompletion(false);
         setAuthError('');
@@ -220,6 +265,17 @@ export function useAuth() {
     } else {
       setOrgProfile(null);
     }
+    if (role === 'mentor') {
+      let mentorRow = null;
+      try {
+        mentorRow = await getMentorByUserId(updated.id);
+      } catch {
+        mentorRow = null;
+      }
+      setMentorProfile(mentorRow);
+    } else {
+      setMentorProfile(null);
+    }
     return updated;
   };
 
@@ -247,6 +303,7 @@ export function useAuth() {
     setUserProfile(null);
     setStudentProfile(null);
     setOrgProfile(null);
+    setMentorProfile(null);
     setNeedsProfileCompletion(false);
     setAuthError('');
   };
@@ -258,6 +315,8 @@ export function useAuth() {
     setStudentProfile: updateCachedStudent,
     orgProfile,
     setOrgProfile,
+    mentorProfile,
+    setMentorProfile,
     loading,
     authError,
     setAuthError,

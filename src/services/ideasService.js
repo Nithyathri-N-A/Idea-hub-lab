@@ -1,57 +1,15 @@
 import { getCached, invalidateCache, setCached } from './cacheService';
 import { supabase } from './supabaseClient';
 
-export const SHOWCASE_IDEAS = [
-  {
-    id: 101,
-    title: 'Smart Campus Energy Grid',
-    domain: 'CleanTech & IoT',
-    description:
-      'Automated classroom HVAC and lighting optimization using occupancy sensors and solar forecasting to cut campus power waste by 28%.',
-    status: 'SELECTED',
-    companyTag: 'Selected by EcoGrid Ventures',
-    upvotes: 42,
-    is_published: true,
-  },
-  {
-    id: 102,
-    title: 'MediTrack Rural Triage',
-    domain: 'HealthTech',
-    description:
-      'Offline-first mobile triage assistant connecting rural primary clinics with city specialists for faster diagnostics.',
-    status: 'SELECTED',
-    companyTag: 'Selected by CareBridge Health',
-    upvotes: 35,
-    is_published: true,
-  },
-  {
-    id: 103,
-    title: 'SkillSync Peer Lab',
-    domain: 'EdTech',
-    description:
-      'Matches engineering students across departments by verified skills to form balanced capstone and hackathon teams.',
-    status: 'SELECTED',
-    companyTag: 'Mentor & Industry Pick',
-    upvotes: 28,
-    is_published: true,
-  },
-  {
-    id: 104,
-    title: 'AgriSense Cold-Chain Guard',
-    domain: 'AI & Automation',
-    description:
-      'Low-cost IoT spoilage prediction and real-time transit alerts for agricultural cold storage logistics.',
-    status: 'SELECTED',
-    companyTag: 'Selected by FreshRoute Corp',
-    upvotes: 23,
-    is_published: true,
-  },
-];
-
 const IDEAS_CACHE_KEY = 'published_ideas';
+const STORIES_CACHE_KEY = 'company_selected_stories';
 
 export function getCachedPublishedIdeas() {
   return getCached(IDEAS_CACHE_KEY);
+}
+
+export function getCachedCompanySelectedStories() {
+  return getCached(STORIES_CACHE_KEY);
 }
 
 export function invalidateIdeasCache() {
@@ -61,32 +19,143 @@ export function invalidateIdeasCache() {
 /**
  * Fetch published ideas from public.ideas in Supabase and update the session cache.
  */
-export async function fetchPublishedIdeas() {
-
+/**
+ * Fetch ideas selected by the reviewing team (status = 'SELECTED') from Supabase.
+ */
+export async function fetchPublishedIdeas(currentUserId = null) {
   try {
     const { data, error } = await supabase
       .from('ideas')
-      .select('id, title, description, domain, status, is_published, created_at')
-      .eq('is_published', true)
+      .select(`
+        id,
+        title,
+        problem,
+        description,
+        domain,
+        status,
+        is_published,
+        created_at,
+        teams:team_id ( team_name ),
+        idea_upvotes ( id, user_id )
+      `)
+      .eq('status', 'SELECTED')
       .order('created_at', { ascending: false });
 
-    const result =
-      error || !data || data.length === 0
-        ? SHOWCASE_IDEAS
-        : data.map((row, idx) => ({
-            ...row,
-            domain: row.domain || 'General Innovation',
-            companyTag:
-              row.status === 'SELECTED'
-                ? 'Reviewer & Industry Selected'
-                : 'Published Idea',
-            upvotes: 12 + idx * 3,
-          }));
+    if (error || !data) {
+      return [];
+    }
+
+    const result = data.map((row) => {
+      const upvoteRows = row.idea_upvotes || [];
+      return {
+        ...row,
+        description: row.problem || row.description,
+        domain: row.domain || 'General Innovation',
+        companyTag: row.is_published
+          ? `${row.teams?.team_name ? `${row.teams.team_name} • ` : ''}Published`
+          : `${row.teams?.team_name ? `${row.teams.team_name} • ` : ''}Reviewer Selected`,
+        upvotes: upvoteRows.length,
+        hasUpvoted: Boolean(
+          currentUserId &&
+            upvoteRows.some((u) => u.user_id === currentUserId)
+        ),
+      };
+    });
 
     setCached(IDEAS_CACHE_KEY, result);
     return result;
   } catch {
-    return SHOWCASE_IDEAS;
+    return [];
+  }
+}
+
+/**
+ * Toggle upvote for a user on an idea in public.idea_upvotes.
+ */
+export async function toggleIdeaUpvote({ ideaId, userId, currentlyUpvoted }) {
+  if (!userId) throw new Error('Please sign in to upvote ideas.');
+  if (!ideaId) throw new Error('Idea ID is required.');
+
+  if (currentlyUpvoted) {
+    const { error } = await supabase
+      .from('idea_upvotes')
+      .delete()
+      .eq('idea_id', ideaId)
+      .eq('user_id', userId);
+    if (error) throw new Error(error.message || 'Failed to remove upvote.');
+  } else {
+    const { error } = await supabase
+      .from('idea_upvotes')
+      .insert([{ idea_id: ideaId, user_id: userId }]);
+    if (error && !error.message?.toLowerCase().includes('duplicate')) {
+      throw new Error(error.message || 'Failed to upvote idea.');
+    }
+  }
+
+  invalidateIdeasCache();
+}
+
+/**
+ * Fetch success stories: only ideas selected by companies/investors (public.investor_interests).
+ */
+export async function fetchCompanySelectedStories() {
+  try {
+    const { data, error } = await supabase
+      .from('investor_interests')
+      .select(`
+        id,
+        interest_type,
+        message,
+        created_at,
+        organizations:org_id (
+          id,
+          org_name,
+          org_type,
+          industry
+        ),
+        ideas:idea_id (
+          id,
+          title,
+          domain,
+          problem,
+          description,
+          solution,
+          teams:team_id ( team_name )
+        )
+      `)
+      .order('created_at', { ascending: false });
+
+    if (error || !data) {
+      return [];
+    }
+
+    const typeLabels = {
+      FUNDING_INTEREST: 'Funding Interest',
+      COLLABORATION: 'Industry Partnership',
+      MENTOR_CONTACT: 'Mentor Discussion',
+      INTERESTED: 'Company Selected',
+    };
+
+    const result = data
+      .filter((row) => row.ideas && row.organizations)
+      .map((row) => ({
+        id: row.id,
+        tag: typeLabels[row.interest_type] || 'Company Selected',
+        partner: row.organizations.org_name,
+        title: row.ideas.title,
+        team: row.ideas.teams?.team_name
+          ? `${row.ideas.teams.team_name} • ${row.ideas.domain || 'Innovation'}`
+          : row.ideas.domain || 'Student Team',
+        story: row.ideas.problem || row.ideas.description,
+        impact:
+          row.message?.trim() ||
+          row.ideas.solution ||
+          `Selected by ${row.organizations.org_name}`,
+      }));
+    setCached(STORIES_CACHE_KEY, result);
+    return result;
+  } catch {
+    return [];
   }
 }
 

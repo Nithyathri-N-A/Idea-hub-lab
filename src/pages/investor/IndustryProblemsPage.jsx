@@ -5,6 +5,7 @@ import {
   createIndustryProblem,
   deleteIndustryProblem,
   fetchIndustryProblems,
+  getCachedIndustryProblems,
 } from '../../services/investorService';
 import '../../styles/pages/StudentIdeas.css';
 
@@ -22,8 +23,13 @@ const DOMAIN_OPTIONS = [
 ];
 
 function IndustryProblemsPage({ orgProfile, onCompleteProfile }) {
-  const [problems, setProblems] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [problems, setProblems] = useState(
+    () => getCachedIndustryProblems(orgProfile?.id) || []
+  );
+  const [loading, setLoading] = useState(
+    () =>
+      Boolean(orgProfile?.id) && !getCachedIndustryProblems(orgProfile?.id)
+  );
   const [showForm, setShowForm] = useState(false);
 
   const [problemTitle, setProblemTitle] = useState('');
@@ -35,13 +41,13 @@ function IndustryProblemsPage({ orgProfile, onCompleteProfile }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  const loadProblems = useCallback(async () => {
+  const loadProblems = useCallback(async (showLoader = false) => {
     if (!orgProfile?.id) {
       setProblems([]);
       setLoading(false);
       return;
     }
-    setLoading(true);
+    if (showLoader) setLoading(true);
     setError('');
     try {
       const list = await fetchIndustryProblems(orgProfile.id);
@@ -49,13 +55,15 @@ function IndustryProblemsPage({ orgProfile, onCompleteProfile }) {
     } catch (err) {
       setError(err.message || 'Could not load industry problem statements.');
     } finally {
-      setLoading(false);
+      if (showLoader) setLoading(false);
     }
   }, [orgProfile?.id]);
 
   useEffect(() => {
-    loadProblems();
-  }, [loadProblems]);
+    const cached = getCachedIndustryProblems(orgProfile?.id);
+    if (cached) setProblems(cached);
+    loadProblems(!cached);
+  }, [orgProfile?.id, loadProblems]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
