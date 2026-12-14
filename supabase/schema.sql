@@ -162,6 +162,19 @@ CREATE TABLE public.mentor_assignments (
   CONSTRAINT uq_mentor_idea UNIQUE (idea_id, mentor_id)
 );
 
+-- 14. Investor Interests & Mentor Outreach Table
+CREATE TABLE public.investor_interests (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  org_id INTEGER NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  idea_id INTEGER NOT NULL REFERENCES public.ideas(id) ON DELETE CASCADE,
+  interest_type VARCHAR(50) NOT NULL DEFAULT 'INTERESTED',
+  message TEXT,
+  status VARCHAR(50) NOT NULL DEFAULT 'SENT',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT uq_investor_idea UNIQUE (org_id, idea_id)
+);
+
 -- ====================================================================
 -- ROW LEVEL SECURITY (RLS) POLICIES
 -- ====================================================================

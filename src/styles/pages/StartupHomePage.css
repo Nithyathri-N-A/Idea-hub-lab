@@ -175,7 +175,7 @@
 .startup-main {
   max-width: 1180px;
   margin: 0 auto;
-  padding: 2rem 1.5rem 4.5rem;
+  padding: 0.85rem 1.5rem 4.5rem;
   display: flex;
   flex-direction: column;
   gap: 3.5rem;
@@ -186,18 +186,19 @@
 }
 
 .startup-page--authed .startup-main {
-  padding-top: 1.5rem;
+  padding-top: 1rem;
 }
 
 /* Centered Big Hero */
 .startup-hero-center {
-  min-height: 82vh;
+  min-height: calc(100vh - 96px);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 1rem;
+  gap: 0.7rem;
+  padding: 0.5rem 0 1.25rem;
   animation: startup-fade-up 0.8s ease-out both;
 }
 
@@ -208,16 +209,16 @@
 }
 
 .startup-hero-center .auth-showcase-title {
-  font-size: clamp(2.4rem, 5vw, 3.6rem);
-  margin-top: 0.25rem;
-  margin-bottom: 0.25rem;
+  font-size: clamp(2.1rem, 4.5vw, 3.35rem);
+  margin-top: 0.15rem;
+  margin-bottom: 0.15rem;
 }
 
 .startup-hero-big-sub {
-  font-size: clamp(1.1rem, 2vw, 1.38rem);
+  font-size: clamp(1.02rem, 1.8vw, 1.28rem);
   color: var(--color-text-muted);
-  max-width: 660px;
-  line-height: 1.6;
+  max-width: 640px;
+  line-height: 1.55;
   font-weight: 500;
 }
 
@@ -226,11 +227,11 @@
   gap: 1rem;
   flex-wrap: wrap;
   justify-content: center;
-  margin-top: 0.65rem;
+  margin-top: 0.45rem;
 }
 
 .startup-scroll-cue {
-  margin-top: 2rem;
+  margin-top: 1rem;
   display: flex;
   flex-direction: column;
   align-items: center;

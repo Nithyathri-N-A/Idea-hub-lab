@@ -26,6 +26,9 @@ import StudentTeamsPage from './pages/student/StudentTeamsPage';
 
 import IndustryProblemsPage from './pages/investor/IndustryProblemsPage';
 import InvestorDashboard from './pages/investor/InvestorDashboard';
+import InvestorProfilePage from './pages/investor/InvestorProfilePage';
+import InvestorRegistrationPage from './pages/investor/InvestorRegistrationPage';
+import { getInvestorProfileCompletion } from './services/investorService';
 
 import ReviewerDashboard from './pages/reviewer/ReviewerDashboard';
 
@@ -60,8 +63,9 @@ const ROLE_NAVIGATION = {
     defaultDashboard: 'investor-dashboard',
     items: [
       { id: 'home', label: 'Home' },
-      { id: 'investor-dashboard', label: 'Investor Dashboard' },
+      { id: 'investor-dashboard', label: 'Published Ideas' },
       { id: 'industry-problems', label: 'Industry Problems' },
+      { id: 'investor-profile', label: 'Company Profile' },
     ],
   },
   reviewer: {
@@ -80,6 +84,8 @@ function App() {
     userProfile,
     studentProfile,
     setStudentProfile,
+    orgProfile,
+    setOrgProfile,
     loading,
     authError,
     setAuthError,
@@ -98,6 +104,8 @@ function App() {
   const [minLoadElapsed, setMinLoadElapsed] = useState(false);
   const [skippedStudentReg, setSkippedStudentReg] = useState(false);
   const [showStudentOnboarding, setShowStudentOnboarding] = useState(false);
+  const [skippedInvestorReg, setSkippedInvestorReg] = useState(false);
+  const [showInvestorOnboarding, setShowInvestorOnboarding] = useState(false);
   const fadeTimerRef = useRef(null);
 
   useEffect(() => {
@@ -294,6 +302,45 @@ function App() {
     );
   }
 
+  // Step 3b: Investor / Company Registration Gate (with Skip option)
+  const investorCompletion =
+    normalizedRole === 'investor'
+      ? getInvestorProfileCompletion(orgProfile)
+      : { isComplete: true, percent: 100, missingFields: [] };
+
+  if (
+    normalizedRole === 'investor' &&
+    ((!investorCompletion.isComplete && !skippedInvestorReg) ||
+      showInvestorOnboarding)
+  ) {
+    return (
+      <div
+        key="investor-onboarding"
+        className={`${fadeClass} page-transition-enter`}
+      >
+        <InvestorRegistrationPage
+          userProfile={userProfile}
+          existingOrg={orgProfile}
+          onSuccess={(savedRow) => {
+            navigateWithFade(() => {
+              setOrgProfile(savedRow);
+              setSkippedInvestorReg(false);
+              setShowInvestorOnboarding(false);
+              setActivePage('home');
+            });
+          }}
+          onSkip={() => {
+            navigateWithFade(() => {
+              setSkippedInvestorReg(true);
+              setShowInvestorOnboarding(false);
+              setActivePage('home');
+            });
+          }}
+        />
+      </div>
+    );
+  }
+
   const roleConfig = ROLE_NAVIGATION[normalizedRole];
   const dynamicRoleItems =
     normalizedRole === 'student' && !studentCompletion.isComplete
@@ -304,7 +351,15 @@ function App() {
             label: `Complete Profile (${studentCompletion.percent}%)`,
           },
         ]
-      : roleConfig.items;
+      : normalizedRole === 'investor' && !investorCompletion.isComplete
+        ? [
+            ...roleConfig.items,
+            {
+              id: 'complete-investor-profile',
+              label: `Complete Profile (${investorCompletion.percent}%)`,
+            },
+          ]
+        : roleConfig.items;
 
   const allowedIds = new Set([
     ...dynamicRoleItems.map((item) => item.id),
@@ -316,6 +371,13 @@ function App() {
     if (id === 'complete-profile') {
       navigateWithFade(() => {
         setShowStudentOnboarding(true);
+        setMobileMenuOpen(false);
+      });
+      return;
+    }
+    if (id === 'complete-investor-profile') {
+      navigateWithFade(() => {
+        setShowInvestorOnboarding(true);
         setMobileMenuOpen(false);
       });
       return;
@@ -403,8 +465,33 @@ function App() {
 
     // Strict Investor-Only Interface
     if (normalizedRole === 'investor') {
-      if (currentPage === 'industry-problems') return <IndustryProblemsPage />;
-      return <InvestorDashboard />;
+      if (currentPage === 'industry-problems') {
+        return (
+          <IndustryProblemsPage
+            orgProfile={orgProfile}
+            onCompleteProfile={() =>
+              navigateWithFade(() => setShowInvestorOnboarding(true))
+            }
+          />
+        );
+      }
+      if (currentPage === 'investor-profile') {
+        return (
+          <InvestorProfilePage
+            userProfile={userProfile}
+            orgProfile={orgProfile}
+            onOrgSaved={(savedRow) => setOrgProfile(savedRow)}
+          />
+        );
+      }
+      return (
+        <InvestorDashboard
+          orgProfile={orgProfile}
+          onCompleteProfile={() =>
+            navigateWithFade(() => setShowInvestorOnboarding(true))
+          }
+        />
+      );
     }
 
     // Strict Reviewer-Only Interface
