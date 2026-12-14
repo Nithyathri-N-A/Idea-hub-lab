@@ -168,6 +168,37 @@ export async function fetchStudentIdeas(studentId) {
         file_url,
         file_type,
         uploaded_at
+      ),
+      mentor_assignments (
+        id,
+        assigned_at,
+        mentors (
+          id,
+          designation,
+          organization,
+          department,
+          field,
+          experience,
+          linkedin,
+          users (
+            id,
+            name,
+            email,
+            phone
+          )
+        )
+      ),
+      investor_interests (
+        id,
+        interest_type,
+        message,
+        created_at,
+        organizations:org_id (
+          id,
+          org_name,
+          org_type,
+          industry
+        )
       )
     `)
     .in('team_id', teamIds)
@@ -317,6 +348,10 @@ export async function submitNewIdeaWithTeam({
 /**
  * Fetch pending invitations and active teams for a student (StudentTeamsPage).
  */
+export function getCachedStudentTeamsAndInvites(studentId) {
+  return studentId ? getCached(`student_teams_${studentId}`) : null;
+}
+
 export async function fetchStudentTeamsAndInvites(studentId) {
   if (!studentId) return { invitations: [], teams: [] };
 
@@ -380,10 +415,12 @@ export async function fetchStudentTeamsAndInvites(studentId) {
   if (invErr) throw new Error(invErr.message || 'Failed to load invitations.');
   if (memErr) throw new Error(memErr.message || 'Failed to load your teams.');
 
-  return {
+  const result = {
     invitations: invites || [],
     teams: memberships || [],
   };
+  setCached(`student_teams_${studentId}`, result);
+  return result;
 }
 
 /**
@@ -857,6 +894,59 @@ export async function deleteIdeaByLead({ ideaId, leadStudentId }) {
   if (error) {
     throw new Error(error.message || 'Failed to delete idea.');
   }
+
+  invalidateStudentIdeasCache(leadStudentId);
+}
+
+/**
+ * Save or update prototype deliverables (Demo Drive URL / Source Repo URL) in Phase 5
+ * for a SELECTED idea (Team Lead only).
+ */
+export async function savePrototypeDeliverables({
+  ideaId,
+  leadStudentId,
+  demoUrl,
+  repoUrl,
+}) {
+  const { data: ideaRow, error: ideaErr } = await supabase
+    .from('ideas')
+    .select('id, status, teams:team_id ( lead_id )')
+    .eq('id', ideaId)
+    .maybeSingle();
+
+  if (ideaErr || !ideaRow) {
+    throw new Error(ideaErr?.message || 'Idea not found.');
+  }
+  if (ideaRow.teams?.lead_id !== leadStudentId) {
+    throw new Error('Only the Team Lead can update prototype deliverables.');
+  }
+  if ((ideaRow.status || '').toUpperCase() !== 'SELECTED') {
+    throw new Error('Prototyping deliverables unlock once the idea is Selected.');
+  }
+
+  const syncAttachment = async (fileType, url) => {
+    const trimmed = (url || '').trim();
+    await supabase
+      .from('idea_attachments')
+      .delete()
+      .eq('idea_id', ideaId)
+      .eq('file_type', fileType);
+
+    if (trimmed) {
+      const { error } = await supabase.from('idea_attachments').insert([
+        { idea_id: ideaId, file_url: trimmed, file_type: fileType },
+      ]);
+      if (error) throw new Error(error.message || `Failed to save ${fileType}.`);
+    }
+  };
+
+  await syncAttachment('PROTOTYPE_DEMO', demoUrl);
+  await syncAttachment('PROTOTYPE_REPO', repoUrl);
+
+  await supabase
+    .from('ideas')
+    .update({ updated_at: new Date().toISOString() })
+    .eq('id', ideaId);
 
   invalidateStudentIdeasCache(leadStudentId);
 }

@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import CustomSelect from '../../components/CustomSelect';
 import GlobalLoader from '../../components/GlobalLoader';
-import { fetchPublishedIdeasForInvestor } from '../../services/investorService';
+import {
+  fetchPublishedIdeasForInvestor,
+  getCachedPublishedIdeasForInvestor,
+} from '../../services/investorService';
 import { supabase } from '../../services/supabaseClient';
 import InvestorIdeaDetail from './InvestorIdeaDetail';
 import '../../styles/pages/StudentIdeas.css';
@@ -11,10 +14,14 @@ const FILTER_TABS = [
   { id: 'selected', label: 'My Selected Ideas' },
 ];
 
-function InvestorDashboard({ orgProfile, onCompleteProfile }) {
-  const [ideas, setIdeas] = useState([]);
+function InvestorDashboard({ userProfile, orgProfile, onCompleteProfile }) {
+  const [ideas, setIdeas] = useState(
+    () => getCachedPublishedIdeasForInvestor(orgProfile?.id) || []
+  );
   const [selectedIdea, setSelectedIdea] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(
+    () => !getCachedPublishedIdeasForInvestor(orgProfile?.id)
+  );
   const [error, setError] = useState('');
 
   const [filterTab, setFilterTab] = useState('all');
@@ -41,8 +48,10 @@ function InvestorDashboard({ orgProfile, onCompleteProfile }) {
   );
 
   useEffect(() => {
-    syncIdeas({ showLoader: true });
-  }, [syncIdeas]);
+    const cached = getCachedPublishedIdeasForInvestor(orgProfile?.id);
+    if (cached) setIdeas(cached);
+    syncIdeas({ showLoader: !cached });
+  }, [orgProfile?.id, syncIdeas]);
 
   useEffect(() => {
     const onFocus = () => syncIdeas({ showLoader: false });
@@ -113,6 +122,7 @@ function InvestorDashboard({ orgProfile, onCompleteProfile }) {
       <main className="sideas-page">
         <InvestorIdeaDetail
           idea={selectedIdea}
+          userProfile={userProfile}
           orgProfile={orgProfile}
           onCompleteProfile={onCompleteProfile}
           onUpdated={() => syncIdeas({ showLoader: false })}

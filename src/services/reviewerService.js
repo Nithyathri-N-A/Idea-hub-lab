@@ -1,5 +1,12 @@
+import { getCached, setCached } from './cacheService';
 import { invalidateIdeasCache } from './ideasService';
 import { supabase } from './supabaseClient';
+
+const REVIEWER_QUEUE_CACHE_KEY = 'reviewer_submitted_ideas';
+
+export function getCachedSubmittedIdeasForReview() {
+  return getCached(REVIEWER_QUEUE_CACHE_KEY);
+}
 
 /**
  * Ensure a row exists in public.reviewers for the signed-in reviewer user.
@@ -108,7 +115,9 @@ export async function fetchSubmittedIdeasForReview() {
   if (error) {
     throw new Error(error.message || 'Failed to load submitted ideas.');
   }
-  return data || [];
+  const result = data || [];
+  setCached(REVIEWER_QUEUE_CACHE_KEY, result);
+  return result;
 }
 
 /**
@@ -119,7 +128,6 @@ export async function submitIdeaReview({
   ideaId,
   decision,
   remarks,
-  publishToShowcase = false,
 }) {
   if (!ideaId) throw new Error('Idea ID is required.');
   const normalizedDecision = (decision || '').toUpperCase();
@@ -150,7 +158,6 @@ export async function submitIdeaReview({
     .update({
       status: normalizedDecision,
       is_reviewed: true,
-      is_published: isSelected ? Boolean(publishToShowcase) : false,
       updated_at: new Date().toISOString(),
     })
     .eq('id', ideaId)

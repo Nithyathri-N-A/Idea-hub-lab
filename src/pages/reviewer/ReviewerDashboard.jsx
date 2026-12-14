@@ -4,6 +4,7 @@ import GlobalLoader from '../../components/GlobalLoader';
 import {
   ensureReviewerProfile,
   fetchSubmittedIdeasForReview,
+  getCachedSubmittedIdeasForReview,
 } from '../../services/reviewerService';
 import { supabase } from '../../services/supabaseClient';
 import ReviewerEvaluationWorkspace from './ReviewerEvaluationWorkspace';
@@ -19,9 +20,13 @@ const FILTER_TABS = [
 ];
 
 function ReviewerDashboard({ userProfile }) {
-  const [ideas, setIdeas] = useState([]);
+  const [ideas, setIdeas] = useState(
+    () => getCachedSubmittedIdeasForReview() || []
+  );
   const [selectedIdea, setSelectedIdea] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(
+    () => !getCachedSubmittedIdeasForReview()
+  );
   const [error, setError] = useState('');
 
   const [filterTab, setFilterTab] = useState('all');
@@ -51,7 +56,9 @@ function ReviewerDashboard({ userProfile }) {
   }, [userProfile?.id]);
 
   useEffect(() => {
-    syncQueue({ showLoader: true });
+    const cached = getCachedSubmittedIdeasForReview();
+    if (cached) setIdeas(cached);
+    syncQueue({ showLoader: !cached });
   }, [syncQueue]);
 
   useEffect(() => {

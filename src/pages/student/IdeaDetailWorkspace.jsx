@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import CustomSelect from '../../components/CustomSelect';
+import InlineChatBox from '../../components/InlineChatBox';
 import {
   createDraftTeamAndIdea,
   deleteIdeaByLead,
@@ -10,6 +11,7 @@ import {
   removeTeamInvitation,
   saveIdeaAttachmentsStep,
   saveIdeaDetailsStep,
+  savePrototypeDeliverables,
   submitDraftIdea,
   updateTeamName,
 } from '../../services/studentIdeasService';
@@ -46,6 +48,9 @@ function IdeaDetailWorkspace({
 }) {
   const isNewDraft = !idea?.id;
   const [activePhase, setActivePhase] = useState(isNewDraft ? 'team' : 'overview');
+  const [showChat, setShowChat] = useState(false);
+  const [chatChannel, setChatChannel] = useState('TEAM');
+  const [copiedEmail, setCopiedEmail] = useState('');
 
   const teamId = idea?.teams?.id || null;
   const teamName = idea?.teams?.team_name || '';
@@ -69,6 +74,14 @@ function IdeaDetailWorkspace({
   const videoAttachment = attachments.find(
     (a) => a.file_type === 'EXPLAINER_VIDEO'
   );
+  const protoDemoAttachment = attachments.find(
+    (a) => a.file_type === 'PROTOTYPE_DEMO'
+  );
+  const protoRepoAttachment = attachments.find(
+    (a) => a.file_type === 'PROTOTYPE_REPO'
+  );
+  const assignedMentors = idea?.mentor_assignments || [];
+  const investorInterests = idea?.investor_interests || [];
 
   // Team creation / rename / staged invites (for new draft)
   const [editingTeam, setEditingTeam] = useState(isNewDraft);
@@ -94,6 +107,17 @@ function IdeaDetailWorkspace({
   const [videoDraft, setVideoDraft] = useState(
     videoAttachment?.file_url || ''
   );
+
+  // Phase 5 Prototyping Deliverables edit state
+  const [editingProto, setEditingProto] = useState(false);
+  const [protoDemoDraft, setProtoDemoDraft] = useState(
+    protoDemoAttachment?.file_url || ''
+  );
+  const [protoRepoDraft, setProtoRepoDraft] = useState(
+    protoRepoAttachment?.file_url || ''
+  );
+  const [protoError, setProtoError] = useState('');
+  const [protoMsg, setProtoMsg] = useState('');
 
   // Team invite input
   const [inviteEmail, setInviteEmail] = useState('');
@@ -135,6 +159,57 @@ function IdeaDetailWorkspace({
       setVideoDraft(videoAttachment?.file_url || '');
     }
   }, [pptAttachment?.file_url, videoAttachment?.file_url, editingLinks]);
+
+  useEffect(() => {
+    if (!editingProto) {
+      setProtoDemoDraft(protoDemoAttachment?.file_url || '');
+      setProtoRepoDraft(protoRepoAttachment?.file_url || '');
+    }
+  }, [
+    protoDemoAttachment?.file_url,
+    protoRepoAttachment?.file_url,
+    editingProto,
+  ]);
+
+  const handleCopyEmail = async (email) => {
+    if (!email) return;
+    try {
+      await navigator.clipboard.writeText(email);
+      setCopiedEmail(email);
+      setTimeout(() => setCopiedEmail(''), 2200);
+    } catch {
+      window.prompt('Copy email address:', email);
+    }
+  };
+
+  const handleSavePrototype = async () => {
+    setProtoError('');
+    setProtoMsg('');
+    if (protoDemoDraft.trim() && !isValidOptionalUrl(protoDemoDraft)) {
+      setProtoError('Please enter a valid URL for Prototype Demo / Drive.');
+      return;
+    }
+    if (protoRepoDraft.trim() && !isValidOptionalUrl(protoRepoDraft)) {
+      setProtoError('Please enter a valid URL for Source Code Repository.');
+      return;
+    }
+    setBusyId('save-proto');
+    try {
+      await savePrototypeDeliverables({
+        ideaId: idea.id,
+        leadStudentId: studentProfile?.id,
+        demoUrl: protoDemoDraft,
+        repoUrl: protoRepoDraft,
+      });
+      setEditingProto(false);
+      if (onIdeaUpdated) await onIdeaUpdated(idea.id);
+      setProtoMsg('Prototype deliverables saved!');
+    } catch (err) {
+      setProtoError(err.message || 'Failed to save deliverables.');
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const detailsDirty =
     editingDetails &&
@@ -425,6 +500,15 @@ function IdeaDetailWorkspace({
 
         {!isNewDraft && (
           <div className="sideas-topbar-actions">
+            <button
+              type="button"
+              className={
+                showChat ? 'sideas-primary-btn' : 'sideas-secondary-btn'
+              }
+              onClick={() => setShowChat((prev) => !prev)}
+            >
+              {showChat ? 'Hide Chat' : 'Team & Mentor Chat'}
+            </button>
             {!isSubmitted && canEdit && (
               <button
                 type="button"
@@ -474,6 +558,70 @@ function IdeaDetailWorkspace({
       )}
       {topbarMsg && (
         <div className="sideas-alert sideas-alert--success">{topbarMsg}</div>
+      )}
+
+      {showChat && !isNewDraft && (
+        <section
+          className="sideas-section-card"
+          style={{ marginBottom: '1.35rem' }}
+        >
+          <div className="sideas-section-header">
+            <div>
+              <span className="sideas-section-kicker">Real-Time Messaging</span>
+              <h3>Team &amp; Mentor Chat</h3>
+            </div>
+            {assignedMentors.length > 0 && (
+              <div className="sideas-phase-tabs" style={{ marginBottom: 0 }}>
+                <button
+                  type="button"
+                  className={`sideas-phase-tab ${
+                    chatChannel === 'TEAM' ? 'is-active' : ''
+                  }`}
+                  onClick={() => setChatChannel('TEAM')}
+                >
+                  Team Chat
+                </button>
+                <button
+                  type="button"
+                  className={`sideas-phase-tab ${
+                    chatChannel === 'MENTOR_LEAD' ? 'is-active' : ''
+                  }`}
+                  onClick={() => setChatChannel('MENTOR_LEAD')}
+                >
+                  Mentor ↔ Team Lead
+                </button>
+              </div>
+            )}
+          </div>
+
+          <InlineChatBox
+            ideaId={idea.id}
+            channelType={
+              chatChannel === 'MENTOR_LEAD' && assignedMentors.length > 0
+                ? 'MENTOR_LEAD'
+                : 'TEAM'
+            }
+            currentUserId={userProfile?.id}
+            currentRole="student"
+            readOnly={
+              chatChannel === 'MENTOR_LEAD' &&
+              assignedMentors.length > 0 &&
+              !isLead
+            }
+            title={
+              chatChannel === 'MENTOR_LEAD' && assignedMentors.length > 0
+                ? 'Mentor ↔ Team Lead Chat'
+                : `${teamName} — Team Chat`
+            }
+            subtitle={
+              chatChannel === 'MENTOR_LEAD' && assignedMentors.length > 0
+                ? isLead
+                  ? 'Private channel between Team Lead and assigned mentor(s)'
+                  : 'View-only for team members — only Team Lead and Mentor can send messages'
+                : `Visible to all accepted members of ${teamName}`
+            }
+          />
+        </section>
       )}
 
       {/* Hero Header Card */}
@@ -1253,31 +1401,277 @@ function IdeaDetailWorkspace({
 
       {/* TAB 4: SELECTION & MENTORS */}
       {activePhase === 'mentorship' && !isNewDraft && (
-        <section className="sideas-section-card">
-          <div className="sideas-phase-placeholder">
-            <span className="sideas-eyebrow">Phase 4</span>
-            <h3>Selection &amp; Mentor Guidance</h3>
-            <p>
-              {isSelected
-                ? 'Congratulations! Your idea has been selected. Mentor assignments and sprint milestones will appear here.'
-                : 'Once your idea is selected by reviewers, an industry or faculty mentor will be assigned to guide your team.'}
-            </p>
-          </div>
-        </section>
+        <div className="sideas-sections-stack">
+          <section className="sideas-section-card">
+            <div className="sideas-section-header">
+              <div>
+                <span className="sideas-section-kicker">
+                  Phase 4 • Assigned Mentors ({assignedMentors.length})
+                </span>
+                <h3>Selection &amp; Mentor Guidance</h3>
+              </div>
+              <span className={`sideas-status-pill ${statusPillClass}`}>
+                {statusLabel}
+              </span>
+            </div>
+
+            {assignedMentors.length === 0 ? (
+              <div className="sideas-phase-placeholder">
+                <h4>
+                  {isSelected
+                    ? 'Awaiting Mentor Assignment'
+                    : 'Selection Pending'}
+                </h4>
+                <p>
+                  {isSelected
+                    ? 'Your idea has been selected! A reviewer will assign an industry or faculty mentor to your team shortly.'
+                    : 'Once your idea is selected by reviewers, an industry or faculty mentor will be assigned to guide your team.'}
+                </p>
+              </div>
+            ) : (
+              <div className="sideas-members-list">
+                {assignedMentors.map((a) => {
+                  const m = a.mentors;
+                  const u = m?.users;
+                  const emailSubject = encodeURIComponent(
+                    `[Idea Lab Hub] ${teamName} — "${idea.title}"`
+                  );
+                  return (
+                    <div
+                      key={a.id}
+                      className="sideas-member-chip sideas-member-chip--lead"
+                    >
+                      <div>
+                        <strong>{u?.name || 'Assigned Mentor'}</strong>
+                        <span>
+                          {m?.designation || 'Mentor'}
+                          {m?.organization ? ` • ${m.organization}` : ''}
+                          {m?.field ? ` • ${m.field}` : ''}
+                          {m?.experience ? ` • ${m.experience}` : ''}
+                        </span>
+                        <span>
+                          Email: {u?.email || 'Not shared'}
+                          {u?.phone ? ` • Phone: ${u.phone}` : ''}
+                        </span>
+                      </div>
+                      <div className="sideas-member-actions">
+                        {m?.linkedin && (
+                          <a
+                            href={m.linkedin}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="sideas-secondary-btn sideas-btn-sm"
+                            style={{ textDecoration: 'none' }}
+                          >
+                            LinkedIn ↗
+                          </a>
+                        )}
+                        {u?.phone && (
+                          <a
+                            href={`tel:${u.phone}`}
+                            className="sideas-secondary-btn sideas-btn-sm"
+                            style={{ textDecoration: 'none' }}
+                          >
+                            Call
+                          </a>
+                        )}
+                        {u?.email && (
+                          <>
+                            <button
+                              type="button"
+                              className="sideas-secondary-btn sideas-btn-sm"
+                              onClick={() => handleCopyEmail(u.email)}
+                            >
+                              {copiedEmail === u.email
+                                ? 'Copied ✓'
+                                : 'Copy Email'}
+                            </button>
+                            <a
+                              href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
+                                u.email
+                              )}&su=${emailSubject}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="sideas-link-btn"
+                            >
+                              Email Mentor ↗
+                            </a>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {investorInterests.length > 0 && (
+            <section className="sideas-section-card">
+              <div className="sideas-section-header">
+                <div>
+                  <span className="sideas-section-kicker">
+                    Industry &amp; Funding
+                  </span>
+                  <h3>Interested Companies ({investorInterests.length})</h3>
+                </div>
+              </div>
+              <div className="sideas-members-list">
+                {investorInterests.map((item) => (
+                  <div key={item.id} className="sideas-member-chip">
+                    <div>
+                      <strong>
+                        {item.organizations?.org_name || 'Company'}
+                      </strong>
+                      <span>
+                        {item.organizations?.org_type || 'Organization'}
+                        {item.organizations?.industry
+                          ? ` • ${item.organizations.industry}`
+                          : ''}
+                      </span>
+                      {item.message && <span>Note: {item.message}</span>}
+                    </div>
+                    <span className="sideas-status-pill sideas-status-pill--selected">
+                      {(item.interest_type || 'INTERESTED').replace('_', ' ')}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
       )}
 
       {/* TAB 5: PROTOTYPING & FILES */}
       {activePhase === 'prototyping' && !isNewDraft && (
         <section className="sideas-section-card">
-          <div className="sideas-phase-placeholder">
-            <span className="sideas-eyebrow">Phase 5</span>
-            <h3>Prototyping &amp; Iteration Logs</h3>
-            <p>
-              {isSelected
-                ? 'Prototype progress logs, Drive deliverables, and milestone updates will be managed from this workspace.'
-                : 'Prototyping workspace unlocks once your idea moves into the Selected phase.'}
-            </p>
+          <div className="sideas-section-header">
+            <div>
+              <span className="sideas-section-kicker">Phase 5</span>
+              <h3>Prototyping &amp; Iteration Deliverables</h3>
+            </div>
+            {isSelected && isLead && !editingProto && (
+              <button
+                type="button"
+                className="sideas-secondary-btn sideas-btn-sm"
+                onClick={() => {
+                  setProtoError('');
+                  setProtoMsg('');
+                  setEditingProto(true);
+                }}
+              >
+                {protoDemoAttachment || protoRepoAttachment
+                  ? 'Update Deliverables'
+                  : '+ Add Prototype Links'}
+              </button>
+            )}
           </div>
+
+          {!isSelected ? (
+            <div className="sideas-phase-placeholder">
+              <h4>Prototyping Unlocks After Selection</h4>
+              <p>
+                Once your idea is selected by reviewers, your team can share
+                prototype demo videos, Drive builds, and source repositories
+                here.
+              </p>
+            </div>
+          ) : editingProto ? (
+            <div className="sideas-edit-stack">
+              <div className="sideas-field">
+                <label>Prototype Demo / Build Drive URL</label>
+                <input
+                  type="url"
+                  placeholder="https://drive.google.com/..."
+                  value={protoDemoDraft}
+                  onChange={(e) => setProtoDemoDraft(e.target.value)}
+                />
+              </div>
+              <div className="sideas-field">
+                <label>Source Code / GitHub Repository URL</label>
+                <input
+                  type="url"
+                  placeholder="https://github.com/..."
+                  value={protoRepoDraft}
+                  onChange={(e) => setProtoRepoDraft(e.target.value)}
+                />
+              </div>
+              {protoError && (
+                <div className="sideas-alert sideas-alert--error">
+                  {protoError}
+                </div>
+              )}
+              <div className="sideas-edit-actions">
+                <button
+                  type="button"
+                  className="sideas-secondary-btn"
+                  onClick={() => setEditingProto(false)}
+                  disabled={busyId === 'save-proto'}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="sideas-primary-btn"
+                  onClick={handleSavePrototype}
+                  disabled={busyId === 'save-proto'}
+                >
+                  {busyId === 'save-proto' ? 'Saving...' : 'Save Deliverables'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {protoMsg && (
+                <div className="sideas-alert sideas-alert--success">
+                  {protoMsg}
+                </div>
+              )}
+              <div className="sideas-attachments-grid">
+                <div className="sideas-drive-card">
+                  <div className="sideas-drive-card-body">
+                    <span className="sideas-drive-type">PROTOTYPE DEMO</span>
+                    <strong>Working Demo / Drive Build</strong>
+                    <span className="sideas-drive-url">
+                      {protoDemoAttachment?.file_url ||
+                        'No prototype demo link added yet'}
+                    </span>
+                  </div>
+                  {protoDemoAttachment?.file_url && (
+                    <a
+                      href={protoDemoAttachment.file_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="sideas-link-btn"
+                    >
+                      Open Demo ↗
+                    </a>
+                  )}
+                </div>
+
+                <div className="sideas-drive-card">
+                  <div className="sideas-drive-card-body">
+                    <span className="sideas-drive-type">SOURCE CODE</span>
+                    <strong>GitHub / Repository Link</strong>
+                    <span className="sideas-drive-url">
+                      {protoRepoAttachment?.file_url ||
+                        'No repository link added yet'}
+                    </span>
+                  </div>
+                  {protoRepoAttachment?.file_url && (
+                    <a
+                      href={protoRepoAttachment.file_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="sideas-link-btn"
+                    >
+                      Open Repo ↗
+                    </a>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
         </section>
       )}
     </div>

@@ -2,20 +2,24 @@ import { useCallback, useEffect, useState } from 'react';
 import GlobalLoader from '../../components/GlobalLoader';
 import {
   fetchStudentTeamsAndInvites,
+  getCachedStudentTeamsAndInvites,
   respondToTeamInvitation,
 } from '../../services/studentIdeasService';
 import { supabase } from '../../services/supabaseClient';
 import '../../styles/pages/RoleWorkspace.css';
 
 function StudentTeamsPage({ studentProfile, onCompleteProfile, onOpenIdeas }) {
-  const [invitations, setInvitations] = useState([]);
-  const [teams, setTeams] = useState([]);
+  const initialCache = getCachedStudentTeamsAndInvites(studentProfile?.id);
+  const [invitations, setInvitations] = useState(
+    initialCache?.invitations || []
+  );
+  const [teams, setTeams] = useState(initialCache?.teams || []);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  const loadData = useCallback(async (showLoader = true) => {
+  const loadData = useCallback(async (showLoader = false) => {
     if (!studentProfile?.id) return;
     if (showLoader) setLoading(true);
     setError('');
@@ -31,8 +35,13 @@ function StudentTeamsPage({ studentProfile, onCompleteProfile, onOpenIdeas }) {
   }, [studentProfile?.id]);
 
   useEffect(() => {
-    loadData(true);
-  }, [loadData]);
+    const cached = getCachedStudentTeamsAndInvites(studentProfile?.id);
+    if (cached) {
+      setInvitations(cached.invitations || []);
+      setTeams(cached.teams || []);
+    }
+    loadData(!cached);
+  }, [studentProfile?.id, loadData]);
 
   useEffect(() => {
     if (!studentProfile?.id) return undefined;

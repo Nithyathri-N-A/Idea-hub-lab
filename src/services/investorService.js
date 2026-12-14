@@ -1,3 +1,4 @@
+import { getCached, setCached } from './cacheService';
 import { supabase } from './supabaseClient';
 
 /**
@@ -96,6 +97,10 @@ export async function upsertOrganizationProfile(userId, payload) {
  * Fetch ONLY published ideas (is_published = true) for investors, including
  * team members, Drive links, assigned mentors, and this investor's interest record.
  */
+export function getCachedPublishedIdeasForInvestor(orgId) {
+  return getCached(`investor_published_${orgId || 'guest'}`);
+}
+
 export async function fetchPublishedIdeasForInvestor(orgId) {
   const { data: ideas, error: ideasErr } = await supabase
     .from('ideas')
@@ -181,10 +186,12 @@ export async function fetchPublishedIdeasForInvestor(orgId) {
     }
   }
 
-  return (ideas || []).map((idea) => ({
+  const result = (ideas || []).map((idea) => ({
     ...idea,
     myInterest: interestsByIdea[idea.id] || null,
   }));
+  setCached(`investor_published_${orgId || 'guest'}`, result);
+  return result;
 }
 
 /**
@@ -247,6 +254,10 @@ export async function removeInvestorInterest({ orgId, ideaId }) {
 /**
  * Fetch industry problem statements posted by this organization (or all if orgId omitted).
  */
+export function getCachedIndustryProblems(orgId) {
+  return getCached(`industry_problems_${orgId || 'all'}`);
+}
+
 export async function fetchIndustryProblems(orgId) {
   let query = supabase
     .from('industry_problems')
@@ -273,7 +284,9 @@ export async function fetchIndustryProblems(orgId) {
   if (error) {
     throw new Error(error.message || 'Failed to load industry problems.');
   }
-  return data || [];
+  const result = data || [];
+  setCached(`industry_problems_${orgId || 'all'}`, result);
+  return result;
 }
 
 /**
