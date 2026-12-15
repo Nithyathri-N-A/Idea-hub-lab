@@ -203,3 +203,98 @@ export async function signOutUser() {
     throw new Error(error.message);
   }
 }
+
+/**
+ * Check whether a user is still eligible to switch roles during onboarding
+ * (only allowed before completing their role profile or creating any activity).
+ */
+export async function canUserChangeRole(userId, currentRole) {
+  if (!userId) return { allowed: false, reason: 'User not found.' };
+  const role = (currentRole || '').toLowerCase();
+
+  if (role === 'student') {
+    const { data: student } = await supabase
+      .from('students')
+      .select('id')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (student?.id) {
+      const [{ data: mem }, { data: lead }, { data: req }] = await Promise.all([
+        supabase
+          .from('team_members')
+          .select('id')
+          .eq('student_id', student.id)
+          .limit(1),
+        supabase
+          .from('teams')
+          .select('id')
+          .eq('lead_id', student.id)
+          .limit(1),
+        supabase
+          .from('join_requests')
+          .select('id')
+          .eq('student_id', student.id)
+          .limit(1),
+      ]);
+      if ((mem?.length || 0) > 0 || (lead?.length || 0) > 0 || (req?.length || 0) > 0) {
+        return {
+          allowed: false,
+          reason:
+            'Role change is locked because you already belong to a team or invitation.',
+        };
+      }
+    }
+  } else if (role === 'mentor') {
+    const { data: mentor } = await supabase
+      .from('mentors')
+      .select('id')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (mentor?.id) {
+      const { data: assigned } = await supabase
+        .from('mentor_assignments')
+        .select('id')
+        .eq('mentor_id', mentor.id)
+        .limit(1);
+      if ((assigned?.length || 0) > 0) {
+        return {
+          allowed: false,
+          reason:
+            'Role change is locked because you already have assigned projects.',
+        };
+      }
+    }
+  } else if (role === 'investor') {
+    const { data: org } = await supabase
+      .from('organizations')
+      .select('id')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (org?.id) {
+      const [{ data: probs }, { data: ints }] = await Promise.all([
+        supabase
+          .from('industry_problems')
+          .select('id')
+          .eq('org_id', org.id)
+          .limit(1),
+        supabase
+          .from('investor_interests')
+          .select('id')
+          .eq('org_id', org.id)
+          .limit(1),
+      ]);
+      if ((probs?.length || 0) > 0 || (ints?.length || 0) > 0) {
+        return {
+          allowed: false,
+          reason:
+            'Role change is locked because your organization already posted problems or selected ideas.',
+        };
+      }
+    }
+  }
+
+  return { allowed: true, reason: '' };
+}

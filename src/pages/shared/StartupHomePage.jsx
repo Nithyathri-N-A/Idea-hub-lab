@@ -8,6 +8,7 @@ import {
   getCachedPublishedIdeas,
   toggleIdeaUpvote,
 } from '../../services/ideasService';
+import { sendTeamJoinRequest } from '../../services/studentIdeasService';
 import { supabase } from '../../services/supabaseClient';
 import '../../styles/pages/StartupHomePage.css';
 
@@ -65,10 +66,14 @@ function StartupHomePage({
   userId = null,
   userRole = '',
   userName = '',
+  studentProfile = null,
+  onCompleteProfile = null,
   onNavigateWithFade,
   onOpenLogin,
   onOpenSignup,
   onOpenDashboard,
+  onOpenRoleSelection,
+  onOpenSettings,
 }) {
   const [activeTab, setActiveTab] = useState(isAuthenticated ? 'ideas' : 'overview');
   const [scrolledPastHero, setScrolledPastHero] = useState(false);
@@ -100,6 +105,12 @@ function StartupHomePage({
   const [selectedDomain, setSelectedDomain] = useState('All');
   const [upvotedIds, setUpvotedIds] = useState([]);
   const [loginPromptIdeaId, setLoginPromptIdeaId] = useState(null);
+  const [joinModalIdea, setJoinModalIdea] = useState(null);
+  const [joinMessage, setJoinMessage] = useState('');
+  const [joinBusy, setJoinBusy] = useState(false);
+  const [joinError, setJoinError] = useState('');
+  const [joinSuccessMsg, setJoinSuccessMsg] = useState('');
+  const [profilePromptIdeaId, setProfilePromptIdeaId] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -137,6 +148,16 @@ function StartupHomePage({
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'idea_upvotes' },
+        () => loadAll()
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'join_requests' },
+        () => loadAll()
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'team_members' },
         () => loadAll()
       )
       .subscribe();
@@ -225,16 +246,56 @@ function StartupHomePage({
     }
   };
 
+  const handleOpenJoinRequest = (idea) => {
+    setJoinSuccessMsg('');
+    setJoinError('');
+    if (!studentProfile?.id) {
+      setProfilePromptIdeaId(idea.id);
+      return;
+    }
+    setProfilePromptIdeaId(null);
+    setJoinMessage('');
+    setJoinModalIdea(idea);
+  };
+
+  const handleSubmitJoinRequest = async (e) => {
+    e.preventDefault();
+    if (!joinModalIdea?.teams?.id || !studentProfile?.id) return;
+    setJoinBusy(true);
+    setJoinError('');
+    try {
+      await sendTeamJoinRequest({
+        teamId: joinModalIdea.teams.id,
+        studentId: studentProfile.id,
+        message: joinMessage,
+      });
+      const fresh = await fetchPublishedIdeas(userId);
+      setIdeas(fresh || []);
+      setJoinSuccessMsg(
+        `Join request sent to team "${joinModalIdea.teams.team_name}"! The team lead will review your profile.`
+      );
+      setJoinModalIdea(null);
+      setJoinMessage('');
+    } catch (err) {
+      setJoinError(err.message || 'Could not send join request.');
+    } finally {
+      setJoinBusy(false);
+    }
+  };
+
+  const hasRole = isAuthenticated && Boolean(userRole);
+  const showFloatingTopbar = !hasRole;
   const showTopLeftBrand =
-    !isAuthenticated && (activeTab !== 'overview' || scrolledPastHero);
+    (isAuthenticated && !hasRole) ||
+    (!isAuthenticated && (activeTab !== 'overview' || scrolledPastHero));
 
   return (
-    <div className={`startup-page${isAuthenticated ? ' startup-page--authed' : ''}`}>
-      {/* Transparent Floating Top Navigation (Guests) */}
-      {!isAuthenticated && (
+    <div className={`startup-page${hasRole ? ' startup-page--authed' : ''}`}>
+      {/* Floating Top Navigation (Guests & Role-less Voters) */}
+      {showFloatingTopbar && (
         <header
           className={`startup-topbar${
-            scrolledPastHero || activeTab !== 'overview'
+            isAuthenticated || scrolledPastHero || activeTab !== 'overview'
               ? ' startup-topbar--scrolled'
               : ''
           }`}
@@ -286,27 +347,48 @@ function StartupHomePage({
             </nav>
 
             <div className="startup-topbar-actions">
-              <button
-                type="button"
-                className="startup-btn-ghost"
-                onClick={onOpenLogin}
-              >
-                Login
-              </button>
-              <button
-                type="button"
-                className="startup-btn-primary"
-                onClick={onOpenSignup}
-              >
-                Sign Up
-              </button>
+              {isAuthenticated ? (
+                <>
+                  <button
+                    type="button"
+                    className="startup-btn-primary"
+                    onClick={onOpenRoleSelection}
+                  >
+                    Login as a Role
+                  </button>
+                  <button
+                    type="button"
+                    className="startup-btn-ghost"
+                    onClick={onOpenSettings}
+                  >
+                    Settings
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="startup-btn-ghost"
+                    onClick={onOpenLogin}
+                  >
+                    Login
+                  </button>
+                  <button
+                    type="button"
+                    className="startup-btn-primary"
+                    onClick={onOpenSignup}
+                  >
+                    Sign Up
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </header>
       )}
 
-      {/* Authenticated Sub-Header */}
-      {isAuthenticated && (
+      {/* Authenticated Sub-Header (Role Workspace Users) */}
+      {hasRole && (
         <div className="startup-authed-bar">
           <div className="startup-welcome-banner">
             <div>
@@ -458,6 +540,28 @@ function StartupHomePage({
                   </div>
                   <h3>{story.title}</h3>
                   <p className="startup-story-team">{story.team}</p>
+                  {(story.teamName || story.leadName) && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'flex-start',
+                        gap: '0.35rem',
+                        marginBottom: '0.6rem',
+                      }}
+                    >
+                      {story.teamName && (
+                        <span className="startup-selected-tag">
+                          Team: {story.teamName}
+                        </span>
+                      )}
+                      {story.leadName && (
+                        <span className="startup-lead-tag">
+                          Lead: {story.leadName}
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <p className="startup-story-text">{story.story}</p>
                   <div className="startup-story-impact">{story.impact}</div>
                 </article>
@@ -512,6 +616,37 @@ function StartupHomePage({
             </div>
           )}
 
+          {isAuthenticated && userRole === 'student' && profilePromptIdeaId !== null && (
+            <div className="startup-login-prompt" role="status">
+              <span>
+                Complete your <strong>Student Profile</strong> so teams can view
+                your skills and details before accepting your join request.
+              </span>
+              {onCompleteProfile && (
+                <button
+                  type="button"
+                  className="startup-btn-primary startup-btn-sm"
+                  onClick={onCompleteProfile}
+                >
+                  Complete Student Profile
+                </button>
+              )}
+            </div>
+          )}
+
+          {joinSuccessMsg && (
+            <div className="startup-login-prompt" role="status">
+              <span>{joinSuccessMsg}</span>
+              <button
+                type="button"
+                className="startup-btn-ghost startup-btn-sm"
+                onClick={() => setJoinSuccessMsg('')}
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
           {filteredIdeas.length === 0 ? (
             <div className="startup-login-prompt" role="status">
               <span>
@@ -524,6 +659,22 @@ function StartupHomePage({
               {filteredIdeas.map((idea, idx) => {
               const isUpvoted = isAuthenticated && upvotedIds.includes(idea.id);
               const displayCount = idea.upvotes || 0;
+              const isStudentUser = isAuthenticated && userRole === 'student';
+              const canAcceptJoinRequests =
+                isStudentUser && Boolean(idea.is_published) && Boolean(idea.teams?.id);
+              const isTeamMember =
+                canAcceptJoinRequests &&
+                Boolean(studentProfile?.id) &&
+                (idea.teams.lead_id === studentProfile.id ||
+                  (idea.teams.team_members || []).some(
+                    (m) => m.student_id === studentProfile.id
+                  ));
+              const existingJoinReq =
+                canAcceptJoinRequests && Boolean(studentProfile?.id)
+                  ? (idea.teams.join_requests || []).find(
+                      (r) => r.student_id === studentProfile.id
+                    )
+                  : null;
 
               return (
                 <article
@@ -533,22 +684,72 @@ function StartupHomePage({
                 >
                   <div className="startup-idea-top">
                     <span className="startup-domain-tag">{idea.domain}</span>
-                    <span className="startup-selected-tag">
-                      {idea.companyTag || 'Selected'}
-                    </span>
+                    <div className="startup-idea-top-tags">
+                      {(idea.teamName || idea.teams?.team_name) && (
+                        <span className="startup-selected-tag">
+                          Team: {idea.teamName || idea.teams?.team_name}
+                        </span>
+                      )}
+                      {(idea.leadName || idea.teams?.lead?.users?.name) && (
+                        <span className="startup-lead-tag">
+                          Lead: {idea.leadName || idea.teams?.lead?.users?.name}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <h3>{idea.title}</h3>
                   <p>{idea.description}</p>
 
                   <div className="startup-idea-footer">
-                    <span className="startup-idea-status">
-                      {isAuthenticated
-                        ? isUpvoted
-                          ? 'Upvoted by you'
-                          : 'Click to upvote'
-                        : 'Login to upvote'}
-                    </span>
+                    <div className="startup-idea-footer-left">
+                      <span className="startup-idea-status">
+                        {isAuthenticated
+                          ? isUpvoted
+                            ? 'Upvoted by you'
+                            : 'Click to upvote'
+                          : 'Login to upvote'}
+                      </span>
+
+                      {canAcceptJoinRequests && (
+                        <>
+                          {isTeamMember ? (
+                            <span className="startup-join-badge startup-join-badge--member">
+                              Your Team
+                            </span>
+                          ) : existingJoinReq?.status === 'ACCEPTED' ? (
+                            <span className="startup-join-badge startup-join-badge--member">
+                              Team Member
+                            </span>
+                          ) : existingJoinReq?.status === 'PENDING' ? (
+                            <span
+                              className={`startup-join-badge ${
+                                existingJoinReq.request_type === 'INVITE'
+                                  ? 'startup-join-badge--invite'
+                                  : 'startup-join-badge--pending'
+                              }`}
+                            >
+                              {existingJoinReq.request_type === 'INVITE'
+                                ? 'Invited by Team'
+                                : 'Request Pending'}
+                            </span>
+                          ) : existingJoinReq?.status === 'REJECTED' ? (
+                            <span className="startup-join-badge startup-join-badge--rejected">
+                              Request Declined
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="startup-join-btn"
+                              onClick={() => handleOpenJoinRequest(idea)}
+                            >
+                              Request to Join
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+
                     <button
                       type="button"
                       className={`startup-upvote-btn${
@@ -566,6 +767,67 @@ function StartupHomePage({
             </section>
           )}
         </main>
+      )}
+
+      {joinModalIdea && (
+        <div
+          className="startup-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="join-modal-title"
+          onClick={() => !joinBusy && setJoinModalIdea(null)}
+        >
+          <div
+            className="startup-modal-card"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span className="startup-pill">Join Published Project</span>
+            <h2 id="join-modal-title">
+              Request to join {joinModalIdea.teams?.team_name}
+            </h2>
+            <p className="startup-modal-sub">
+              Idea: <strong>{joinModalIdea.title}</strong>. All team members
+              will be able to view your student profile, and the team lead will
+              decide on your request.
+            </p>
+            <form onSubmit={handleSubmitJoinRequest}>
+              <label className="startup-modal-label" htmlFor="join-msg-input">
+                Message to Team (Optional)
+              </label>
+              <textarea
+                id="join-msg-input"
+                className="startup-modal-textarea"
+                rows={3}
+                placeholder="Share your skills, role you'd like to contribute to, or why you're excited about this idea..."
+                value={joinMessage}
+                onChange={(e) => setJoinMessage(e.target.value)}
+                disabled={joinBusy}
+              />
+              {joinError && (
+                <p className="startup-modal-error" role="alert">
+                  {joinError}
+                </p>
+              )}
+              <div className="startup-modal-actions">
+                <button
+                  type="button"
+                  className="startup-btn-ghost"
+                  onClick={() => setJoinModalIdea(null)}
+                  disabled={joinBusy}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="startup-btn-primary"
+                  disabled={joinBusy}
+                >
+                  {joinBusy ? 'Sending...' : 'Send Join Request'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

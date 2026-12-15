@@ -1,4 +1,4 @@
-import { getCached, setCached } from './cacheService';
+import { getCached, invalidateCache, setCached } from './cacheService';
 import { invalidateIdeasCache } from './ideasService';
 import { supabase } from './supabaseClient';
 
@@ -216,4 +216,44 @@ export async function toggleMentorIdeaPublished({ ideaId, isPublished }) {
   }
   invalidateIdeasCache();
   return data;
+}
+
+/**
+ * Close and delete an assigned project (Mentor only, and only if not yet selected by any company).
+ */
+export async function closeAndDeleteMentorIdea({ ideaId, mentorId }) {
+  if (!ideaId || !mentorId) {
+    throw new Error('Missing project or mentor identifier.');
+  }
+
+  const { data: assignment } = await supabase
+    .from('mentor_assignments')
+    .select('id')
+    .eq('idea_id', ideaId)
+    .eq('mentor_id', mentorId)
+    .maybeSingle();
+
+  if (!assignment) {
+    throw new Error('You are not assigned as a mentor for this project.');
+  }
+
+  const { data: companyInterests } = await supabase
+    .from('investor_interests')
+    .select('id')
+    .eq('idea_id', ideaId)
+    .limit(1);
+
+  if (companyInterests && companyInterests.length > 0) {
+    throw new Error(
+      'This project has already been selected by a company and cannot be closed or deleted.'
+    );
+  }
+
+  const { error } = await supabase.from('ideas').delete().eq('id', ideaId);
+  if (error) {
+    throw new Error(error.message || 'Failed to close and delete project.');
+  }
+
+  invalidateCache(`mentor_assigned_${mentorId}`);
+  invalidateIdeasCache();
 }

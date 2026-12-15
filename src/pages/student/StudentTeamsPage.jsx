@@ -13,6 +13,9 @@ function StudentTeamsPage({ studentProfile, onCompleteProfile, onOpenIdeas }) {
   const [invitations, setInvitations] = useState(
     initialCache?.invitations || []
   );
+  const [sentRequests, setSentRequests] = useState(
+    initialCache?.sentRequests || []
+  );
   const [teams, setTeams] = useState(initialCache?.teams || []);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState(null);
@@ -25,8 +28,9 @@ function StudentTeamsPage({ studentProfile, onCompleteProfile, onOpenIdeas }) {
     setError('');
     try {
       const data = await fetchStudentTeamsAndInvites(studentProfile.id);
-      setInvitations(data.invitations);
-      setTeams(data.teams);
+      setInvitations(data.invitations || []);
+      setSentRequests(data.sentRequests || []);
+      setTeams(data.teams || []);
     } catch (err) {
       setError(err.message || 'Could not load teams and invitations.');
     } finally {
@@ -38,6 +42,7 @@ function StudentTeamsPage({ studentProfile, onCompleteProfile, onOpenIdeas }) {
     const cached = getCachedStudentTeamsAndInvites(studentProfile?.id);
     if (cached) {
       setInvitations(cached.invitations || []);
+      setSentRequests(cached.sentRequests || []);
       setTeams(cached.teams || []);
     }
     loadData(!cached);
@@ -198,6 +203,59 @@ function StudentTeamsPage({ studentProfile, onCompleteProfile, onOpenIdeas }) {
                           </button>
                         </div>
                       </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Sent Join Requests Section */}
+          <section>
+            <h2 style={{ fontSize: '1.15rem', marginBottom: '0.85rem', color: 'var(--color-text-main)' }}>
+              Sent Join Requests ({sentRequests.length})
+            </h2>
+            {sentRequests.length === 0 ? (
+              <div className="workspace-card">
+                <p>
+                  You haven&apos;t sent any join requests yet. Browse published
+                  ideas on Home to request joining a team.
+                </p>
+              </div>
+            ) : (
+              <div className="workspace-grid">
+                {sentRequests.map((req) => {
+                  const team = req.teams || {};
+                  const idea = team.ideas || {};
+                  const leadName = team.lead?.users?.name || 'Team Lead';
+                  const reqStatus = (req.status || 'PENDING').toUpperCase();
+                  const pillClass =
+                    reqStatus === 'ACCEPTED'
+                      ? 'workspace-status-pill--selected'
+                      : reqStatus === 'REJECTED'
+                        ? 'workspace-status-pill--rejected'
+                        : 'workspace-status-pill--pending';
+
+                  return (
+                    <article key={req.id} className="workspace-card">
+                      <div className="workspace-card-top">
+                        <span className="workspace-domain-tag">
+                          {team.team_name || 'Team'}
+                        </span>
+                        <span className={`workspace-status-pill ${pillClass}`}>
+                          {reqStatus}
+                        </span>
+                      </div>
+                      <h3>{idea.title || 'Published Idea'}</h3>
+                      <p>
+                        Team Lead: <strong>{leadName}</strong>
+                        {idea.domain ? ` • ${idea.domain}` : ''}
+                      </p>
+                      {req.message && (
+                        <p style={{ fontStyle: 'italic', marginTop: '0.35rem' }}>
+                          “{req.message}”
+                        </p>
+                      )}
                     </article>
                   );
                 })}

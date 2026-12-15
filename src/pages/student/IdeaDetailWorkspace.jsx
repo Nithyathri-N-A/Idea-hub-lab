@@ -9,6 +9,8 @@ import {
   reinviteTeamMember,
   removeAcceptedTeamMember,
   removeTeamInvitation,
+  respondToJoinRequest,
+  resubmitRejectedIdea,
   saveIdeaAttachmentsStep,
   saveIdeaDetailsStep,
   savePrototypeDeliverables,
@@ -57,18 +59,26 @@ function IdeaDetailWorkspace({
   const isLead = isNewDraft || idea?.teams?.lead_id === studentProfile?.id;
   const isSubmitted = Boolean(idea?.is_submitted);
   const isReviewed = Boolean(idea?.is_reviewed);
-  const canEdit = isLead && !isReviewed;
-
-  const teamMembers = idea?.teams?.team_members || [];
-  const invitations = (idea?.teams?.join_requests || []).filter(
-    (inv) => inv.status !== 'ACCEPTED'
-  );
-  const reviews = idea?.idea_reviews || [];
-  const attachments = idea?.idea_attachments || [];
   const status = (
     idea?.status || (isSubmitted ? 'PENDING' : 'DRAFT')
   ).toUpperCase();
   const isSelected = status === 'SELECTED';
+  const isRejected = status === 'REJECTED';
+  const canEdit = isLead && (!isReviewed || isRejected);
+
+  const teamMembers = idea?.teams?.team_members || [];
+  const allJoinRequests = idea?.teams?.join_requests || [];
+  const invitations = allJoinRequests.filter(
+    (inv) => inv.request_type !== 'JOIN_REQUEST' && inv.status !== 'ACCEPTED'
+  );
+  const incomingJoinRequests = allJoinRequests.filter(
+    (req) => req.request_type === 'JOIN_REQUEST' && req.status !== 'ACCEPTED'
+  );
+  const pendingJoinRequestCount = incomingJoinRequests.filter(
+    (r) => r.status === 'PENDING'
+  ).length;
+  const reviews = idea?.idea_reviews || [];
+  const attachments = idea?.idea_attachments || [];
 
   const pptAttachment = attachments.find((a) => a.file_type === 'PPT_PDF');
   const videoAttachment = attachments.find(
@@ -82,6 +92,9 @@ function IdeaDetailWorkspace({
   );
   const assignedMentors = idea?.mentor_assignments || [];
   const investorInterests = idea?.investor_interests || [];
+  const hasTeamChat = teamMembers.length > 1;
+  const hasMentorChat = assignedMentors.length > 0;
+  const hasAnyChat = hasTeamChat || hasMentorChat;
 
   // Team creation / rename / staged invites (for new draft)
   const [editingTeam, setEditingTeam] = useState(isNewDraft);
@@ -123,6 +136,9 @@ function IdeaDetailWorkspace({
   const [inviteEmail, setInviteEmail] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busyId, setBusyId] = useState(null);
+  const [viewingRequester, setViewingRequester] = useState(null);
+  const [joinReqError, setJoinReqError] = useState('');
+  const [joinReqMsg, setJoinReqMsg] = useState('');
 
   // Contextual per-section alerts
   const [topbarError, setTopbarError] = useState('');
@@ -401,6 +417,24 @@ function IdeaDetailWorkspace({
     }
   };
 
+  const handleResubmitRejected = async () => {
+    setTopbarError('');
+    setTopbarMsg('');
+    setBusyId('resubmit-idea');
+    try {
+      await resubmitRejectedIdea({
+        ideaId: idea.id,
+        leadStudentId: studentProfile?.id,
+      });
+      if (onIdeaUpdated) await onIdeaUpdated(idea.id);
+      setTopbarMsg('Idea resubmitted for re-evaluation!');
+    } catch (err) {
+      setTopbarError(err.message || 'Could not resubmit idea.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handleDeleteIdea = async () => {
     setTopbarError('');
     setTopbarMsg('');
@@ -500,15 +534,23 @@ function IdeaDetailWorkspace({
 
         {!isNewDraft && (
           <div className="sideas-topbar-actions">
-            <button
-              type="button"
-              className={
-                showChat ? 'sideas-primary-btn' : 'sideas-secondary-btn'
-              }
-              onClick={() => setShowChat((prev) => !prev)}
-            >
-              {showChat ? 'Hide Chat' : 'Team & Mentor Chat'}
-            </button>
+            {hasAnyChat && (
+              <button
+                type="button"
+                className={
+                  showChat ? 'sideas-primary-btn' : 'sideas-secondary-btn'
+                }
+                onClick={() => setShowChat((prev) => !prev)}
+              >
+                {showChat
+                  ? 'Hide Chat'
+                  : hasTeamChat && hasMentorChat
+                    ? 'Team & Mentor Chat'
+                    : hasTeamChat
+                      ? 'Team Chat'
+                      : 'Mentor ↔ Lead Chat'}
+              </button>
+            )}
             {!isSubmitted && canEdit && (
               <button
                 type="button"
@@ -519,7 +561,19 @@ function IdeaDetailWorkspace({
                 {busyId === 'submit-draft' ? 'Submitting...' : 'Submit Idea'}
               </button>
             )}
-            {canEdit && !confirmDelete && (
+            {isLead && isRejected && (
+              <button
+                type="button"
+                className="sideas-primary-btn"
+                onClick={handleResubmitRejected}
+                disabled={busyId === 'resubmit-idea'}
+              >
+                {busyId === 'resubmit-idea'
+                  ? 'Resubmitting...'
+                  : 'Resubmit for Review'}
+              </button>
+            )}
+            {canEdit && assignedMentors.length === 0 && !confirmDelete && (
               <button
                 type="button"
                 className="sideas-remove-btn"
@@ -529,7 +583,7 @@ function IdeaDetailWorkspace({
                 Delete Idea
               </button>
             )}
-            {canEdit && confirmDelete && (
+            {canEdit && assignedMentors.length === 0 && confirmDelete && (
               <>
                 <button
                   type="button"
@@ -560,69 +614,79 @@ function IdeaDetailWorkspace({
         <div className="sideas-alert sideas-alert--success">{topbarMsg}</div>
       )}
 
-      {showChat && !isNewDraft && (
-        <section
-          className="sideas-section-card"
-          style={{ marginBottom: '1.35rem' }}
-        >
-          <div className="sideas-section-header">
-            <div>
-              <span className="sideas-section-kicker">Real-Time Messaging</span>
-              <h3>Team &amp; Mentor Chat</h3>
-            </div>
-            {assignedMentors.length > 0 && (
-              <div className="sideas-phase-tabs" style={{ marginBottom: 0 }}>
-                <button
-                  type="button"
-                  className={`sideas-phase-tab ${
-                    chatChannel === 'TEAM' ? 'is-active' : ''
-                  }`}
-                  onClick={() => setChatChannel('TEAM')}
-                >
-                  Team Chat
-                </button>
-                <button
-                  type="button"
-                  className={`sideas-phase-tab ${
-                    chatChannel === 'MENTOR_LEAD' ? 'is-active' : ''
-                  }`}
-                  onClick={() => setChatChannel('MENTOR_LEAD')}
-                >
-                  Mentor ↔ Team Lead
-                </button>
-              </div>
-            )}
-          </div>
+      {showChat && !isNewDraft && hasAnyChat && (() => {
+        const effectiveChannel =
+          hasTeamChat && hasMentorChat
+            ? chatChannel
+            : hasMentorChat
+              ? 'MENTOR_LEAD'
+              : 'TEAM';
+        const isMentorChannel = effectiveChannel === 'MENTOR_LEAD';
 
-          <InlineChatBox
-            ideaId={idea.id}
-            channelType={
-              chatChannel === 'MENTOR_LEAD' && assignedMentors.length > 0
-                ? 'MENTOR_LEAD'
-                : 'TEAM'
-            }
-            currentUserId={userProfile?.id}
-            currentRole="student"
-            readOnly={
-              chatChannel === 'MENTOR_LEAD' &&
-              assignedMentors.length > 0 &&
-              !isLead
-            }
-            title={
-              chatChannel === 'MENTOR_LEAD' && assignedMentors.length > 0
-                ? 'Mentor ↔ Team Lead Chat'
-                : `${teamName} — Team Chat`
-            }
-            subtitle={
-              chatChannel === 'MENTOR_LEAD' && assignedMentors.length > 0
-                ? isLead
-                  ? 'Private channel between Team Lead and assigned mentor(s)'
-                  : 'View-only for team members — only Team Lead and Mentor can send messages'
-                : `Visible to all accepted members of ${teamName}`
-            }
-          />
-        </section>
-      )}
+        return (
+          <section
+            className="sideas-section-card"
+            style={{ marginBottom: '1.35rem' }}
+          >
+            <div className="sideas-section-header">
+              <div>
+                <span className="sideas-section-kicker">
+                  Real-Time Messaging
+                </span>
+                <h3>
+                  {hasTeamChat && hasMentorChat
+                    ? 'Team & Mentor Chat'
+                    : isMentorChannel
+                      ? 'Mentor ↔ Team Lead Chat'
+                      : 'Team Chat'}
+                </h3>
+              </div>
+              {hasTeamChat && hasMentorChat && (
+                <div className="sideas-phase-tabs" style={{ marginBottom: 0 }}>
+                  <button
+                    type="button"
+                    className={`sideas-phase-tab ${
+                      chatChannel === 'TEAM' ? 'is-active' : ''
+                    }`}
+                    onClick={() => setChatChannel('TEAM')}
+                  >
+                    Team Chat
+                  </button>
+                  <button
+                    type="button"
+                    className={`sideas-phase-tab ${
+                      chatChannel === 'MENTOR_LEAD' ? 'is-active' : ''
+                    }`}
+                    onClick={() => setChatChannel('MENTOR_LEAD')}
+                  >
+                    Mentor ↔ Team Lead
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <InlineChatBox
+              ideaId={idea.id}
+              channelType={effectiveChannel}
+              currentUserId={userProfile?.id}
+              currentRole="student"
+              readOnly={isMentorChannel && !isLead}
+              title={
+                isMentorChannel
+                  ? 'Mentor ↔ Team Lead Chat'
+                  : `${teamName} — Team Chat`
+              }
+              subtitle={
+                isMentorChannel
+                  ? isLead
+                    ? 'Private channel between Team Lead and assigned mentor(s)'
+                    : 'View-only for team members — only Team Lead and Mentor can send messages'
+                  : `Visible to all accepted members of ${teamName}`
+              }
+            />
+          </section>
+        );
+      })()}
 
       {/* Hero Header Card */}
       <div className="sideas-hero-card">
@@ -686,13 +750,20 @@ function IdeaDetailWorkspace({
           )}
         </div>
 
-        {isReviewed && (
+        {isReviewed && isRejected && (
+          <div className="sideas-alert sideas-alert--error" style={{ marginTop: '0.85rem', marginBottom: 0 }}>
+            This idea was rejected by the reviewing team. You can update your
+            team, idea details, and attachments, then click{' '}
+            <strong>Resubmit for Review</strong>.
+          </div>
+        )}
+        {isReviewed && !isRejected && (
           <div className="sideas-lock-banner">
             Review complete — this idea is locked and no further changes are
             allowed.
           </div>
         )}
-        {!isReviewed && !isLead && (
+        {(!isReviewed || isRejected) && !isLead && (
           <div className="sideas-readonly-banner">
             View Only — Only the Team Lead can edit, invite/remove members, or
             submit this idea.
@@ -719,6 +790,11 @@ function IdeaDetailWorkspace({
               onClick={() => setActivePhase(phase.id)}
             >
               {phase.label}
+              {phase.id === 'team' && pendingJoinRequestCount > 0 && (
+                <span className="sideas-tab-badge">
+                  {pendingJoinRequestCount}
+                </span>
+              )}
             </button>
           );
         })}
@@ -1060,6 +1136,176 @@ function IdeaDetailWorkspace({
                   )}
                 </div>
               )}
+
+              {!isNewDraft &&
+                (idea?.is_published || incomingJoinRequests.length > 0) && (
+                  <div className="sideas-join-requests-block">
+                    <div className="sideas-join-requests-head">
+                      <div>
+                        <span className="sideas-section-kicker">
+                          Student Applications ({incomingJoinRequests.length})
+                        </span>
+                        <h4>Incoming Join Requests</h4>
+                      </div>
+                      {!isLead && (
+                        <span className="sideas-readonly-pill">
+                          All members can view profiles • Team Lead decides
+                        </span>
+                      )}
+                    </div>
+
+                    {joinReqError && (
+                      <div className="sideas-alert sideas-alert--error">
+                        {joinReqError}
+                      </div>
+                    )}
+                    {joinReqMsg && (
+                      <div className="sideas-alert sideas-alert--success">
+                        {joinReqMsg}
+                      </div>
+                    )}
+
+                    {incomingJoinRequests.length === 0 ? (
+                      <p className="sideas-empty-note">
+                        No join requests yet. Students browsing published ideas
+                        can request to join your team.
+                      </p>
+                    ) : (
+                      <div className="sideas-members-list">
+                        {incomingJoinRequests.map((req) => {
+                          const reqStudent = req.students || {};
+                          const reqUser = reqStudent.users || {};
+                          const isRejected = req.status === 'REJECTED';
+                          const metaParts = [
+                            reqStudent.branch,
+                            reqStudent.year_of_study
+                              ? `Year ${reqStudent.year_of_study}`
+                              : null,
+                            reqStudent.college,
+                          ].filter(Boolean);
+
+                          return (
+                            <div
+                              key={`req-${req.id}`}
+                              className="sideas-member-chip sideas-join-req-card"
+                            >
+                              <div className="sideas-join-req-info">
+                                <strong>
+                                  {reqUser.name || 'Student Applicant'}
+                                </strong>
+                                <span>
+                                  {reqUser.email}
+                                  {reqStudent.usn ? ` • ${reqStudent.usn}` : ''}
+                                </span>
+                                {metaParts.length > 0 && (
+                                  <span className="sideas-join-req-meta">
+                                    {metaParts.join(' • ')}
+                                  </span>
+                                )}
+                                {req.message && (
+                                  <p className="sideas-join-req-msg">
+                                    “{req.message}”
+                                  </p>
+                                )}
+                              </div>
+
+                              <div className="sideas-member-actions">
+                                <span
+                                  className={`sideas-status-pill ${
+                                    isRejected
+                                      ? 'sideas-status-pill--rejected'
+                                      : 'sideas-status-pill--pending'
+                                  }`}
+                                >
+                                  {isRejected ? 'Rejected' : 'Pending'}
+                                </span>
+
+                                <button
+                                  type="button"
+                                  className="sideas-secondary-btn sideas-btn-sm"
+                                  onClick={() => setViewingRequester(req)}
+                                >
+                                  View Profile
+                                </button>
+
+                                {isLead && !isRejected && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      className="sideas-primary-btn sideas-btn-sm"
+                                      disabled={busyId === `jr-${req.id}`}
+                                      onClick={async () => {
+                                        setJoinReqError('');
+                                        setJoinReqMsg('');
+                                        setBusyId(`jr-${req.id}`);
+                                        try {
+                                          await respondToJoinRequest({
+                                            requestId: req.id,
+                                            teamId,
+                                            studentId: req.student_id,
+                                            leadStudentId: studentProfile?.id,
+                                            accept: true,
+                                          });
+                                          setJoinReqMsg(
+                                            `${reqUser.name || 'Student'} has been added to your team!`
+                                          );
+                                          await onIdeaUpdated?.();
+                                        } catch (err) {
+                                          setJoinReqError(
+                                            err.message ||
+                                              'Could not accept request.'
+                                          );
+                                        } finally {
+                                          setBusyId(null);
+                                        }
+                                      }}
+                                    >
+                                      {busyId === `jr-${req.id}`
+                                        ? 'Accepting...'
+                                        : 'Accept'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="sideas-remove-btn"
+                                      disabled={busyId === `jr-${req.id}`}
+                                      onClick={async () => {
+                                        setJoinReqError('');
+                                        setJoinReqMsg('');
+                                        setBusyId(`jr-${req.id}`);
+                                        try {
+                                          await respondToJoinRequest({
+                                            requestId: req.id,
+                                            teamId,
+                                            studentId: req.student_id,
+                                            leadStudentId: studentProfile?.id,
+                                            accept: false,
+                                          });
+                                          setJoinReqMsg(
+                                            `Declined join request from ${reqUser.name || 'student'}.`
+                                          );
+                                          await onIdeaUpdated?.();
+                                        } catch (err) {
+                                          setJoinReqError(
+                                            err.message ||
+                                              'Could not reject request.'
+                                          );
+                                        } finally {
+                                          setBusyId(null);
+                                        }
+                                      }}
+                                    >
+                                      Reject
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
             </>
           )}
         </section>
@@ -1674,6 +1920,256 @@ function IdeaDetailWorkspace({
           )}
         </section>
       )}
+
+      {viewingRequester && (() => {
+        const reqStudent = viewingRequester.students || {};
+        const reqUser = reqStudent.users || {};
+        const skillsList = (reqStudent.skills || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const interestsList = (reqStudent.interest || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const initials = (reqUser.name || 'S')
+          .split(' ')
+          .map((p) => p[0])
+          .join('')
+          .slice(0, 2)
+          .toUpperCase();
+
+        return (
+          <div
+            className="sideas-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="requester-profile-title"
+            onClick={() => setViewingRequester(null)}
+          >
+            <div
+              className="sideas-modal-card"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="sideas-modal-head">
+                <div className="sideas-modal-identity">
+                  {reqUser.avatar_url ? (
+                    <img
+                      src={reqUser.avatar_url}
+                      alt={reqUser.name}
+                      className="sideas-modal-avatar"
+                    />
+                  ) : (
+                    <div className="sideas-modal-avatar sideas-modal-avatar--fallback">
+                      {initials}
+                    </div>
+                  )}
+                  <div>
+                    <span className="sideas-section-kicker">
+                      Applicant Profile
+                    </span>
+                    <h3 id="requester-profile-title">
+                      {reqUser.name || 'Student Applicant'}
+                    </h3>
+                    <p className="sideas-modal-email">
+                      {reqUser.email}
+                      {reqUser.phone ? ` • ${reqUser.phone}` : ''}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="sideas-modal-close"
+                  onClick={() => setViewingRequester(null)}
+                  aria-label="Close profile"
+                >
+                  ×
+                </button>
+              </div>
+
+              {viewingRequester.message && (
+                <div className="sideas-modal-note">
+                  <strong>Message to Team:</strong>
+                  <p>“{viewingRequester.message}”</p>
+                </div>
+              )}
+
+              <div className="sideas-modal-grid">
+                <div>
+                  <span className="sideas-meta-label">USN</span>
+                  <strong>{reqStudent.usn || 'Not provided'}</strong>
+                </div>
+                <div>
+                  <span className="sideas-meta-label">College</span>
+                  <strong>{reqStudent.college || 'Not provided'}</strong>
+                </div>
+                <div>
+                  <span className="sideas-meta-label">Branch</span>
+                  <strong>{reqStudent.branch || 'Not provided'}</strong>
+                </div>
+                <div>
+                  <span className="sideas-meta-label">Year of Study</span>
+                  <strong>
+                    {reqStudent.year_of_study
+                      ? `Year ${reqStudent.year_of_study}`
+                      : 'Not provided'}
+                  </strong>
+                </div>
+                <div>
+                  <span className="sideas-meta-label">City</span>
+                  <strong>{reqStudent.city || 'Not provided'}</strong>
+                </div>
+              </div>
+
+              <div className="sideas-modal-tags-section">
+                <span className="sideas-meta-label">Skills</span>
+                {skillsList.length > 0 ? (
+                  <div className="sideas-modal-tags">
+                    {skillsList.map((skill) => (
+                      <span key={skill} className="sideas-modal-tag">
+                        {skill}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="sideas-empty-note">No skills listed.</p>
+                )}
+              </div>
+
+              <div className="sideas-modal-tags-section">
+                <span className="sideas-meta-label">Interests</span>
+                {interestsList.length > 0 ? (
+                  <div className="sideas-modal-tags">
+                    {interestsList.map((item) => (
+                      <span
+                        key={item}
+                        className="sideas-modal-tag sideas-modal-tag--alt"
+                      >
+                        {item}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="sideas-empty-note">No interests listed.</p>
+                )}
+              </div>
+
+              {(reqStudent.github ||
+                reqStudent.linkedin ||
+                reqStudent.portfolio) && (
+                <div className="sideas-modal-links">
+                  {reqStudent.github && (
+                    <a
+                      href={reqStudent.github}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="sideas-link-btn"
+                    >
+                      GitHub ↗
+                    </a>
+                  )}
+                  {reqStudent.linkedin && (
+                    <a
+                      href={reqStudent.linkedin}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="sideas-link-btn"
+                    >
+                      LinkedIn ↗
+                    </a>
+                  )}
+                  {reqStudent.portfolio && (
+                    <a
+                      href={reqStudent.portfolio}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="sideas-link-btn"
+                    >
+                      Portfolio ↗
+                    </a>
+                  )}
+                </div>
+              )}
+
+              <div className="sideas-modal-footer">
+                <button
+                  type="button"
+                  className="sideas-secondary-btn"
+                  onClick={() => setViewingRequester(null)}
+                >
+                  Close
+                </button>
+                {isLead && viewingRequester.status === 'PENDING' && (
+                  <div className="sideas-member-actions">
+                    <button
+                      type="button"
+                      className="sideas-remove-btn"
+                      disabled={busyId === `jr-${viewingRequester.id}`}
+                      onClick={async () => {
+                        setBusyId(`jr-${viewingRequester.id}`);
+                        try {
+                          await respondToJoinRequest({
+                            requestId: viewingRequester.id,
+                            teamId,
+                            studentId: viewingRequester.student_id,
+                            leadStudentId: studentProfile?.id,
+                            accept: false,
+                          });
+                          setJoinReqMsg(
+                            `Declined join request from ${reqUser.name || 'student'}.`
+                          );
+                          setViewingRequester(null);
+                          await onIdeaUpdated?.();
+                        } catch (err) {
+                          setJoinReqError(
+                            err.message || 'Could not reject request.'
+                          );
+                        } finally {
+                          setBusyId(null);
+                        }
+                      }}
+                    >
+                      Reject
+                    </button>
+                    <button
+                      type="button"
+                      className="sideas-primary-btn"
+                      disabled={busyId === `jr-${viewingRequester.id}`}
+                      onClick={async () => {
+                        setBusyId(`jr-${viewingRequester.id}`);
+                        try {
+                          await respondToJoinRequest({
+                            requestId: viewingRequester.id,
+                            teamId,
+                            studentId: viewingRequester.student_id,
+                            leadStudentId: studentProfile?.id,
+                            accept: true,
+                          });
+                          setJoinReqMsg(
+                            `${reqUser.name || 'Student'} has been added to your team!`
+                          );
+                          setViewingRequester(null);
+                          await onIdeaUpdated?.();
+                        } catch (err) {
+                          setJoinReqError(
+                            err.message || 'Could not accept request.'
+                          );
+                        } finally {
+                          setBusyId(null);
+                        }
+                      }}
+                    >
+                      {busyId === `jr-${viewingRequester.id}`
+                        ? 'Accepting...'
+                        : 'Accept to Team'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

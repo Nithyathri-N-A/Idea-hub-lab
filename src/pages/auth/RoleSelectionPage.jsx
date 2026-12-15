@@ -37,7 +37,7 @@ const ROLE_OPTIONS = [
   },
 ];
 
-function RoleSelectionPage({ userName, onSelectRole, onLogout }) {
+function RoleSelectionPage({ userName, onSelectRole, onBackToHome, onLogout }) {
   const [selectedRole, setSelectedRole] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -76,6 +76,18 @@ function RoleSelectionPage({ userName, onSelectRole, onLogout }) {
   return (
     <main className="role-page">
       <div className="role-container">
+        {onBackToHome && (
+          <div style={{ marginBottom: '1rem' }}>
+            <button
+              type="button"
+              className="role-back-btn"
+              onClick={onBackToHome}
+              disabled={submitting}
+            >
+              ← Back to Ideas &amp; Home
+            </button>
+          </div>
+        )}
         <header className="role-header">
           <div className="role-header-top">
             <InteractiveLogo size="sm" />

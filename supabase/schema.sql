@@ -123,11 +123,13 @@ CREATE TABLE public.team_members (
   CONSTRAINT uq_team_student UNIQUE (team_id, student_id)
 );
 
--- 10. Join Requests Table
+-- 10. Join Requests & Team Invitations Table
 CREATE TABLE public.join_requests (
   id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   student_id INTEGER NOT NULL REFERENCES public.students(id) ON DELETE CASCADE,
   team_id INTEGER NOT NULL REFERENCES public.teams(id) ON DELETE CASCADE,
+  request_type VARCHAR(30) NOT NULL DEFAULT 'INVITE',
+  message TEXT,
   status VARCHAR(50) NOT NULL DEFAULT 'PENDING',
   is_accepted BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),

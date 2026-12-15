@@ -135,7 +135,13 @@ function MentorDashboard({ userProfile, mentorProfile, onCompleteProfile }) {
         <MentorIdeaDetail
           idea={selectedIdea}
           userProfile={userProfile}
+          mentorId={mentorProfile?.id}
           onUpdated={() => syncAssigned({ showLoader: false })}
+          onDeleted={async () => {
+            setSelectedIdea(null);
+            await syncAssigned({ showLoader: false });
+            window.scrollTo(0, 0);
+          }}
           onBack={() => {
             setSelectedIdea(null);
             window.scrollTo(0, 0);
@@ -290,9 +296,8 @@ function MentorDashboard({ userProfile, mentorProfile, onCompleteProfile }) {
                         </span>
                         <span>
                           {interestCount > 0
-                            ? `${interestCount} Investor ${
-                                interestCount === 1 ? 'Interest' : 'Interests'
-                              }`
+                            ? `${interestCount} Investor ${interestCount === 1 ? 'Interest' : 'Interests'
+                            }`
                             : idea.domain || 'Mentorship Active'}
                         </span>
                       </div>
