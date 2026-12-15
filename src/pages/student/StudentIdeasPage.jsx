@@ -237,14 +237,24 @@ function StudentIdeasPage({ userProfile, studentProfile, onCompleteProfile }) {
             const teamName = idea.teams?.team_name || 'Team';
             const memberCount = idea.teams?.team_members?.length || 1;
             const isLead = idea.teams?.lead_id === studentProfile?.id;
+            const pendingJoinCount = (idea.teams?.join_requests || []).filter(
+              (r) => r.request_type === 'JOIN_REQUEST' && r.status === 'PENDING'
+            ).length;
 
             return (
               <article key={idea.id} className="sideas-card">
                 <div className="sideas-card-top">
                   <span className="sideas-team-pill">{teamName}</span>
-                  <span className={`sideas-status-pill ${pillClass}`}>
-                    {pillLabel}
-                  </span>
+                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                    {pendingJoinCount > 0 && (
+                      <span className="sideas-status-pill sideas-status-pill--pending">
+                        {pendingJoinCount} Join {pendingJoinCount === 1 ? 'Request' : 'Requests'}
+                      </span>
+                    )}
+                    <span className={`sideas-status-pill ${pillClass}`}>
+                      {pillLabel}
+                    </span>
+                  </div>
                 </div>
 
                 <h3>{idea.title}</h3>

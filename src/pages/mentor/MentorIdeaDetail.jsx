@@ -1,12 +1,24 @@
 import { useRef, useState } from 'react';
 import InlineChatBox from '../../components/InlineChatBox';
-import { toggleMentorIdeaPublished } from '../../services/mentorService';
+import {
+  closeAndDeleteMentorIdea,
+  toggleMentorIdeaPublished,
+} from '../../services/mentorService';
 
-function MentorIdeaDetail({ idea, userProfile, onUpdated, onBack }) {
+function MentorIdeaDetail({
+  idea,
+  userProfile,
+  mentorId,
+  onUpdated,
+  onDeleted,
+  onBack,
+}) {
   const [copiedEmail, setCopiedEmail] = useState('');
   const [activeChatKey, setActiveChatKey] = useState('MENTOR_LEAD');
   const chatSectionRef = useRef(null);
   const [togglingPublish, setTogglingPublish] = useState(false);
+  const [confirmCloseDelete, setConfirmCloseDelete] = useState(false);
+  const [deletingProject, setDeletingProject] = useState(false);
   const [publishError, setPublishError] = useState('');
   const [publishMsg, setPublishMsg] = useState('');
 
@@ -37,6 +49,25 @@ function MentorIdeaDetail({ idea, userProfile, onUpdated, onBack }) {
   const attachments = idea.idea_attachments || [];
   const reviews = idea.idea_reviews || [];
   const investorInterests = idea.investor_interests || [];
+  const hasCompanySelection = investorInterests.length > 0;
+
+  const handleCloseAndDelete = async () => {
+    setPublishError('');
+    setPublishMsg('');
+    setDeletingProject(true);
+    try {
+      await closeAndDeleteMentorIdea({
+        ideaId: idea.id,
+        mentorId,
+      });
+      if (onDeleted) await onDeleted();
+    } catch (err) {
+      setPublishError(err.message || 'Could not close and delete project.');
+      setConfirmCloseDelete(false);
+    } finally {
+      setDeletingProject(false);
+    }
+  };
 
   const pptAttachment = attachments.find((a) => a.file_type === 'PPT_PDF');
   const videoAttachment = attachments.find(
@@ -90,7 +121,7 @@ function MentorIdeaDetail({ idea, userProfile, onUpdated, onBack }) {
               idea.is_published ? 'sideas-secondary-btn' : 'sideas-primary-btn'
             }
             onClick={handleTogglePublish}
-            disabled={togglingPublish}
+            disabled={togglingPublish || deletingProject}
           >
             {togglingPublish
               ? 'Updating...'
@@ -98,6 +129,37 @@ function MentorIdeaDetail({ idea, userProfile, onUpdated, onBack }) {
                 ? 'Unpublish from Showcase'
                 : 'Publish to Showcase'}
           </button>
+          {!hasCompanySelection && !confirmCloseDelete && (
+            <button
+              type="button"
+              className="sideas-remove-btn"
+              onClick={() => setConfirmCloseDelete(true)}
+              disabled={togglingPublish || deletingProject}
+            >
+              Close &amp; Delete Project
+            </button>
+          )}
+          {!hasCompanySelection && confirmCloseDelete && (
+            <div className="sideas-confirm-inline">
+              <span>Permanently close &amp; delete?</span>
+              <button
+                type="button"
+                className="sideas-remove-btn"
+                onClick={handleCloseAndDelete}
+                disabled={deletingProject}
+              >
+                {deletingProject ? 'Deleting...' : 'Confirm Delete'}
+              </button>
+              <button
+                type="button"
+                className="sideas-secondary-btn sideas-btn-sm"
+                onClick={() => setConfirmCloseDelete(false)}
+                disabled={deletingProject}
+              >
+                Cancel
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

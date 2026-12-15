@@ -99,7 +99,7 @@ export async function fetchChatRooms({
         .select(`
           id,
           title,
-          teams:team_id ( id, team_name, lead_id ),
+          teams:team_id ( id, team_name, lead_id, team_members ( id ) ),
           mentor_assignments (
             id,
             mentors ( users ( name ) )
@@ -112,15 +112,18 @@ export async function fetchChatRooms({
 
       for (const idea of ideas || []) {
         const teamName = idea.teams?.team_name || 'Team';
-        rooms.push({
-          key: `TEAM:${idea.id}`,
-          ideaId: idea.id,
-          channelType: 'TEAM',
-          orgId: null,
-          title: idea.title,
-          subtitle: `Team: ${teamName}`,
-          badge: 'Team Chat',
-        });
+        const memberCount = idea.teams?.team_members?.length || 1;
+        if (memberCount > 1) {
+          rooms.push({
+            key: `TEAM:${idea.id}`,
+            ideaId: idea.id,
+            channelType: 'TEAM',
+            orgId: null,
+            title: idea.title,
+            subtitle: `Team: ${teamName}`,
+            badge: 'Team Chat',
+          });
+        }
 
         const isLead = idea.teams?.lead_id === studentProfile.id;
         const mentors = idea.mentor_assignments || [];

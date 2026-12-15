@@ -64,7 +64,9 @@ function ReviewerEvaluationWorkspace({ idea, onUpdated, onBack }) {
       setRemarks('');
       if (onUpdated) await onUpdated();
       setReviewMsg(
-        `Review completed (${decision}). Student editing is now locked.`
+        decision === 'REJECTED'
+          ? 'Review completed (REJECTED). The student team can now edit and resubmit this idea.'
+          : 'Review completed (SELECTED). Student editing is now locked.'
       );
     } catch (err) {
       setReviewError(err.message || 'Could not submit review.');
@@ -338,8 +340,9 @@ function ReviewerEvaluationWorkspace({ idea, onUpdated, onBack }) {
 
               <div className="sideas-edit-actions">
                 <span className="sideas-hint" style={{ margin: 0 }}>
-                  Completing this review locks the idea from further student
-                  edits.
+                  {decision === 'REJECTED'
+                    ? 'Rejecting allows the student team to revise and resubmit for re-evaluation.'
+                    : 'Selecting locks the idea from further student edits.'}
                 </span>
                 <button
                   type="submit"
@@ -348,9 +351,40 @@ function ReviewerEvaluationWorkspace({ idea, onUpdated, onBack }) {
                 >
                   {submitting
                     ? 'Submitting Review...'
-                    : 'Complete Review & Lock Idea'}
+                    : decision === 'REJECTED'
+                      ? 'Submit Rejection & Allow Revision'
+                      : 'Complete Review & Lock Idea'}
                 </button>
               </div>
+              {reviews.length > 0 && (
+                <div style={{ marginTop: '1.25rem' }}>
+                  <span className="sideas-section-kicker">
+                    Previous Review History ({reviews.length})
+                  </span>
+                  <div className="sideas-reviews-list" style={{ marginTop: '0.5rem' }}>
+                    {reviews.map((rev) => (
+                      <div key={rev.id} className="sideas-review-card">
+                        <div className="sideas-review-top">
+                          <span
+                            className={`sideas-status-pill sideas-status-pill--${(
+                              rev.status || 'pending'
+                            ).toLowerCase()}`}
+                          >
+                            {rev.status}
+                          </span>
+                          <span>
+                            {new Date(rev.reviewed_at).toLocaleString([], {
+                              dateStyle: 'medium',
+                              timeStyle: 'short',
+                            })}
+                          </span>
+                        </div>
+                        <p>{rev.remarks}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </form>
           ) : (
             <div className="sideas-edit-stack">
@@ -365,9 +399,20 @@ function ReviewerEvaluationWorkspace({ idea, onUpdated, onBack }) {
                 </div>
               )}
 
-              <div className="sideas-lock-banner" style={{ marginTop: 0 }}>
-                Review complete — student editing is locked.
-              </div>
+              {!reviewMsg &&
+                (status === 'REJECTED' ? (
+                  <div
+                    className="sideas-readonly-banner"
+                    style={{ marginTop: 0 }}
+                  >
+                    Review complete (REJECTED) — the student team can edit and
+                    resubmit this idea for re-evaluation.
+                  </div>
+                ) : (
+                  <div className="sideas-lock-banner" style={{ marginTop: 0 }}>
+                    Review complete — student editing is locked.
+                  </div>
+                ))}
 
               <div className="sideas-reviews-list">
                 {reviews.map((rev) => (

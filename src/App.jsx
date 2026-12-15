@@ -98,6 +98,7 @@ function App() {
   } = useAuth();
 
   const [authView, setAuthView] = useState('startup');
+  const [guestRoleView, setGuestRoleView] = useState('home'); // 'home' | 'role-select' | 'settings'
   const [activePage, setActivePage] = useState('home');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isFadingOut, setIsFadingOut] = useState(false);
@@ -258,15 +259,54 @@ function App() {
 
   const normalizedRole = userProfile.role?.toLowerCase();
   if (!normalizedRole || !ROLE_NAVIGATION[normalizedRole]) {
+    if (guestRoleView === 'role-select') {
+      return (
+        <div key="role-select" className={`${fadeClass} page-transition-enter`}>
+          <RoleSelectionPage
+            userName={userProfile.name}
+            onSelectRole={async (role) => {
+              await assignRole(role);
+              setGuestRoleView('home');
+              setActivePage('home');
+            }}
+            onBackToHome={() => navigateWithFade(() => setGuestRoleView('home'))}
+            onLogout={handleLogout}
+          />
+        </div>
+      );
+    }
+
+    if (guestRoleView === 'settings') {
+      return (
+        <div key="voter-settings" className={`${fadeClass} page-transition-enter`}>
+          <SettingsPage
+            userProfile={userProfile}
+            roleLabel="Community Member (No Role)"
+            isProfileComplete={false}
+            onBackToHome={() => navigateWithFade(() => setGuestRoleView('home'))}
+            onOpenRoleSelection={() =>
+              navigateWithFade(() => setGuestRoleView('role-select'))
+            }
+            onLogout={handleLogout}
+          />
+        </div>
+      );
+    }
+
     return (
-      <div key="role-select" className={`${fadeClass} page-transition-enter`}>
-        <RoleSelectionPage
+      <div key="voter-home" className={`${fadeClass} page-transition-enter`}>
+        <StartupHomePage
+          isAuthenticated
+          userId={userProfile.id}
+          userRole=""
           userName={userProfile.name}
-          onSelectRole={async (role) => {
-            await assignRole(role);
-            setActivePage('home');
-          }}
-          onLogout={handleLogout}
+          onNavigateWithFade={navigateWithFade}
+          onOpenRoleSelection={() =>
+            navigateWithFade(() => setGuestRoleView('role-select'))
+          }
+          onOpenSettings={() =>
+            navigateWithFade(() => setGuestRoleView('settings'))
+          }
         />
       </div>
     );
@@ -459,6 +499,10 @@ function App() {
           userId={userProfile.id}
           userRole={normalizedRole}
           userName={userProfile.name}
+          studentProfile={studentProfile}
+          onCompleteProfile={() =>
+            navigateWithFade(() => setShowStudentOnboarding(true))
+          }
           onNavigateWithFade={navigateWithFade}
           onOpenDashboard={() =>
             navigateWithFade(() => setActivePage(roleConfig.defaultDashboard))
@@ -468,10 +512,30 @@ function App() {
     }
 
     if (currentPage === 'settings') {
+      const isProfileComplete =
+        normalizedRole === 'student'
+          ? studentCompletion.isComplete
+          : normalizedRole === 'investor'
+            ? investorCompletion.isComplete
+            : normalizedRole === 'mentor'
+              ? mentorCompletion.isComplete
+              : false;
+
       return (
         <SettingsPage
           userProfile={userProfile}
           roleLabel={roleConfig.label}
+          isProfileComplete={isProfileComplete}
+          onChangeRole={async (newRole) => {
+            await assignRole(newRole);
+            setSkippedStudentReg(false);
+            setShowStudentOnboarding(false);
+            setSkippedInvestorReg(false);
+            setShowInvestorOnboarding(false);
+            setSkippedMentorReg(false);
+            setShowMentorOnboarding(false);
+            setActivePage('home');
+          }}
           onLogout={handleLogout}
         />
       );
@@ -634,7 +698,7 @@ function App() {
 
         <div className="role-sidebar-footer">
           <div className="role-user-pill" title={userProfile.name}>
-            Hi, {userProfile.name}
+            {userProfile.name}
           </div>
           <button
             type="button"

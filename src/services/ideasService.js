@@ -44,7 +44,17 @@ export async function fetchPublishedIdeas(currentUserId = null) {
           status,
           is_published,
           created_at,
-          teams:team_id ( team_name ),
+          teams:team_id (
+            id,
+            team_name,
+            lead_id,
+            lead:lead_id (
+              id,
+              users ( name )
+            ),
+            team_members ( student_id ),
+            join_requests ( id, student_id, status, request_type )
+          ),
           idea_upvotes ( id, user_id )
         `)
         .eq('status', 'SELECTED')
@@ -68,9 +78,8 @@ export async function fetchPublishedIdeas(currentUserId = null) {
           ...row,
           description: row.problem || row.description,
           domain: row.domain || 'General Innovation',
-          companyTag: row.is_published
-            ? `${row.teams?.team_name ? `${row.teams.team_name} • ` : ''}Published`
-            : `${row.teams?.team_name ? `${row.teams.team_name} • ` : ''}Reviewer Selected`,
+          teamName: row.teams?.team_name || '',
+          leadName: row.teams?.lead?.users?.name || '',
           upvotes: upvoteRows.length,
           hasUpvoted: Boolean(
             currentUserId &&
@@ -137,7 +146,20 @@ export async function fetchCompanySelectedStories() {
       ideaIds.length > 0
         ? supabase
             .from('ideas')
-            .select('id, title, domain, problem, description, solution')
+            .select(`
+              id,
+              title,
+              domain,
+              problem,
+              description,
+              solution,
+              teams:team_id (
+                team_name,
+                lead:lead_id (
+                  users ( name )
+                )
+              )
+            `)
             .in('id', ideaIds)
         : Promise.resolve({ data: [] }),
       orgIds.length > 0
@@ -170,6 +192,8 @@ export async function fetchCompanySelectedStories() {
           partner: partnerName,
           title: idea.title,
           team: idea.domain || 'Student Innovation',
+          teamName: idea.teams?.team_name || '',
+          leadName: idea.teams?.lead?.users?.name || '',
           story: idea.problem || idea.description,
           impact:
             row.message?.trim() ||

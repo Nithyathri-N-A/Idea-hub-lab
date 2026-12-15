@@ -1,4 +1,5 @@
 import { getCached, invalidateCache, setCached } from './cacheService';
+import { invalidateIdeasCache } from './ideasService';
 import { supabase } from './supabaseClient';
 
 function ideasCacheKey(studentId) {
@@ -142,16 +143,29 @@ export async function fetchStudentIdeas(studentId) {
         join_requests (
           id,
           student_id,
+          request_type,
+          message,
           status,
           is_accepted,
           created_at,
           students (
             id,
             usn,
+            college,
+            branch,
+            year_of_study,
+            skills,
+            interest,
+            github,
+            portfolio,
+            linkedin,
+            city,
             users (
               id,
               name,
-              email
+              email,
+              phone,
+              avatar_url
             )
           )
         )
@@ -353,10 +367,11 @@ export function getCachedStudentTeamsAndInvites(studentId) {
 }
 
 export async function fetchStudentTeamsAndInvites(studentId) {
-  if (!studentId) return { invitations: [], teams: [] };
+  if (!studentId) return { invitations: [], sentRequests: [], teams: [] };
 
   const [
     { data: invites, error: invErr },
+    { data: sentReqs, error: sentErr },
     { data: memberships, error: memErr },
   ] = await Promise.all([
     supabase
@@ -389,7 +404,41 @@ export async function fetchStudentTeamsAndInvites(studentId) {
         )
       `)
       .eq('student_id', studentId)
+      .eq('request_type', 'INVITE')
       .eq('status', 'PENDING')
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('join_requests')
+      .select(`
+        id,
+        team_id,
+        status,
+        is_accepted,
+        message,
+        created_at,
+        teams:team_id (
+          id,
+          team_name,
+          lead_id,
+          ideas:idea_id (
+            id,
+            title,
+            domain,
+            problem
+          ),
+          lead:lead_id (
+            id,
+            usn,
+            users (
+              id,
+              name,
+              email
+            )
+          )
+        )
+      `)
+      .eq('student_id', studentId)
+      .eq('request_type', 'JOIN_REQUEST')
       .order('created_at', { ascending: false }),
     supabase
       .from('team_members')
@@ -413,10 +462,12 @@ export async function fetchStudentTeamsAndInvites(studentId) {
   ]);
 
   if (invErr) throw new Error(invErr.message || 'Failed to load invitations.');
+  if (sentErr) throw new Error(sentErr.message || 'Failed to load sent join requests.');
   if (memErr) throw new Error(memErr.message || 'Failed to load your teams.');
 
   const result = {
     invitations: invites || [],
+    sentRequests: sentReqs || [],
     teams: memberships || [],
   };
   setCached(`student_teams_${studentId}`, result);
@@ -495,6 +546,114 @@ export async function removeTeamInvitation(requestId, leadStudentId) {
 }
 
 /**
+ * Send a student-initiated join request to a published, reviewer-selected idea's team.
+ */
+export async function sendTeamJoinRequest({ teamId, studentId, message = '' }) {
+  if (!teamId || !studentId) {
+    throw new Error('Complete your student profile before sending a join request.');
+  }
+
+  // Verify not already a team member
+  const { data: existingMember } = await supabase
+    .from('team_members')
+    .select('id')
+    .eq('team_id', teamId)
+    .eq('student_id', studentId)
+    .maybeSingle();
+
+  if (existingMember) {
+    throw new Error('You are already a member of this team.');
+  }
+
+  // Check if a request or invitation already exists for this student & team
+  const { data: existingReq } = await supabase
+    .from('join_requests')
+    .select('id, status, request_type')
+    .eq('team_id', teamId)
+    .eq('student_id', studentId)
+    .maybeSingle();
+
+  if (existingReq) {
+    if (existingReq.status === 'PENDING') {
+      throw new Error(
+        existingReq.request_type === 'INVITE'
+          ? 'This team has already invited you! Check your Teams page to accept.'
+          : 'You already have a pending join request for this team.'
+      );
+    }
+    if (existingReq.status === 'ACCEPTED') {
+      throw new Error('You are already a member of this team.');
+    }
+    if (existingReq.status === 'REJECTED') {
+      throw new Error('Your previous request to this team was declined.');
+    }
+  }
+
+  const { error } = await supabase.from('join_requests').insert([
+    {
+      team_id: teamId,
+      student_id: studentId,
+      request_type: 'JOIN_REQUEST',
+      message: message?.trim() || null,
+      status: 'PENDING',
+      is_accepted: false,
+    },
+  ]);
+
+  if (error) {
+    throw new Error(error.message || 'Failed to send join request.');
+  }
+
+  invalidateIdeasCache();
+  invalidateStudentIdeasCache(studentId);
+  invalidateCache(`student_teams_${studentId}`);
+}
+
+/**
+ * Team Lead accepts or rejects an incoming student join request.
+ */
+export async function respondToJoinRequest({
+  requestId,
+  teamId,
+  studentId,
+  leadStudentId,
+  accept,
+}) {
+  if (accept) {
+    const { error: updErr } = await supabase
+      .from('join_requests')
+      .update({ status: 'ACCEPTED', is_accepted: true })
+      .eq('id', requestId);
+
+    if (updErr) throw new Error(updErr.message || 'Failed to accept join request.');
+
+    const { error: memErr } = await supabase.from('team_members').insert([
+      {
+        team_id: teamId,
+        student_id: studentId,
+        member_role: 'Member',
+      },
+    ]);
+
+    if (memErr && !memErr.message?.toLowerCase().includes('duplicate')) {
+      throw new Error(memErr.message || 'Failed to add student to the team.');
+    }
+  } else {
+    const { error: rejErr } = await supabase
+      .from('join_requests')
+      .update({ status: 'REJECTED', is_accepted: false })
+      .eq('id', requestId);
+
+    if (rejErr) throw new Error(rejErr.message || 'Failed to reject join request.');
+  }
+
+  invalidateStudentIdeasCache(leadStudentId);
+  invalidateStudentIdeasCache(studentId);
+  invalidateCache(`student_teams_${studentId}`);
+  invalidateIdeasCache();
+}
+
+/**
  * Invite a new member by email to an existing team.
  */
 export async function inviteMemberToExistingTeam({
@@ -557,7 +716,7 @@ export async function inviteMemberToExistingTeam({
 async function assertEditableByLead(ideaId, leadStudentId) {
   const { data: ideaRow, error: ideaErr } = await supabase
     .from('ideas')
-    .select('id, team_id, is_reviewed, teams:team_id ( id, lead_id )')
+    .select('id, team_id, status, is_reviewed, teams:team_id ( id, lead_id )')
     .eq('id', ideaId)
     .maybeSingle();
 
@@ -567,7 +726,10 @@ async function assertEditableByLead(ideaId, leadStudentId) {
   if (!ideaRow) {
     throw new Error('Idea not found.');
   }
-  if (ideaRow.is_reviewed) {
+  if (
+    ideaRow.is_reviewed &&
+    (ideaRow.status || '').toUpperCase() !== 'REJECTED'
+  ) {
     throw new Error('This idea has already been reviewed and cannot be edited.');
   }
   if (ideaRow.teams?.lead_id && ideaRow.teams.lead_id !== leadStudentId) {
@@ -880,11 +1042,74 @@ export async function submitDraftIdea({ ideaId, leadStudentId }) {
 }
 
 /**
+ * Resubmit a REJECTED idea after making changes so reviewers can re-evaluate it.
+ */
+export async function resubmitRejectedIdea({ ideaId, leadStudentId }) {
+  const { data: ideaRow, error: fetchErr } = await supabase
+    .from('ideas')
+    .select('id, title, problem, solution, description, status, teams:team_id ( lead_id )')
+    .eq('id', ideaId)
+    .maybeSingle();
+
+  if (fetchErr || !ideaRow) {
+    throw new Error(fetchErr?.message || 'Idea not found.');
+  }
+  if (ideaRow.teams?.lead_id !== leadStudentId) {
+    throw new Error('Only the Team Lead can resubmit this idea.');
+  }
+  if ((ideaRow.status || '').toUpperCase() !== 'REJECTED') {
+    throw new Error('Only rejected ideas can be resubmitted.');
+  }
+  if (
+    !ideaRow.title?.trim() ||
+    !ideaRow.problem?.trim() ||
+    !ideaRow.solution?.trim() ||
+    !ideaRow.description?.trim()
+  ) {
+    throw new Error(
+      'Please complete Idea Title, Problem Statement, Problem Description, and Proposed Solution before resubmitting.'
+    );
+  }
+
+  const { data: updated, error: updErr } = await supabase
+    .from('ideas')
+    .update({
+      status: 'PENDING',
+      is_submitted: true,
+      is_reviewed: false,
+      is_published: false,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', ideaId)
+    .select()
+    .single();
+
+  if (updErr) {
+    throw new Error(updErr.message || 'Failed to resubmit idea.');
+  }
+
+  invalidateStudentIdeasCache(leadStudentId);
+  return updated;
+}
+
+/**
  * Delete a draft or unreviewed idea (Team Lead only, before review is complete).
  * Relies on ON DELETE CASCADE in Supabase to remove attachments, team, and members.
  */
 export async function deleteIdeaByLead({ ideaId, leadStudentId }) {
   await assertEditableByLead(ideaId, leadStudentId);
+
+  const { data: mentorRows } = await supabase
+    .from('mentor_assignments')
+    .select('id')
+    .eq('idea_id', ideaId)
+    .limit(1);
+
+  if (mentorRows && mentorRows.length > 0) {
+    throw new Error(
+      'This project has an assigned mentor and cannot be deleted by the team. Only the assigned mentor can close and delete it.'
+    );
+  }
 
   const { error } = await supabase
     .from('ideas')
