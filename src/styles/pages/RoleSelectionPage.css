@@ -264,3 +264,13 @@
   background: var(--color-primary-bg);
   transform: translateY(-1px);
 }
+
+@media (max-width: 540px) {
+  .role-selection-page {
+    padding: 1.25rem 0.85rem 2.25rem;
+  }
+
+  .role-card {
+    padding: 1.2rem 1rem;
+  }
+}

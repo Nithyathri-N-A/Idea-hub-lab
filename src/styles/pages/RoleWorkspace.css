@@ -97,7 +97,7 @@
 
 .workspace-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
   gap: 1.25rem;
 }
 
@@ -227,4 +227,31 @@
 .workspace-outline-btn:hover {
   border-color: var(--color-primary);
   color: var(--color-primary-dark);
+}
+
+@media (max-width: 640px) {
+  .workspace-page {
+    padding: 1.1rem 0.85rem 2.25rem;
+  }
+
+  .workspace-banner {
+    padding: 1.2rem 1rem;
+  }
+
+  .workspace-banner h1 {
+    font-size: 1.35rem;
+  }
+
+  .workspace-card {
+    padding: 1.1rem;
+  }
+
+  .workspace-actions-row {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .workspace-actions-row > button {
+    flex: 1 1 auto;
+  }
 }
