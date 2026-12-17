@@ -366,7 +366,7 @@
 /* Success Stories Grid */
 .startup-stories-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: 1.5rem;
 }
 
@@ -503,7 +503,7 @@
 
 .startup-ideas-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
   gap: 1.35rem;
 }
 
@@ -641,6 +641,14 @@
   .startup-topbar-inner {
     flex-wrap: wrap;
     justify-content: center;
+  }
+
+  .startup-topbar-brand {
+    display: none;
+  }
+
+  .startup-topbar-brand--visible {
+    display: flex;
   }
 }
 
@@ -791,4 +799,64 @@
   background: #f1f5f9;
   color: #334155;
   border: 1px solid #e2e8f0;
+}
+
+@media (max-width: 640px) {
+  .startup-topbar-inner {
+    padding: 0.7rem 0.9rem;
+    gap: 0.65rem;
+  }
+
+  .startup-topbar-tabs {
+    justify-content: center;
+    width: 100%;
+  }
+
+  .startup-tab-btn {
+    padding: 0.42rem 0.78rem;
+    font-size: 0.84rem;
+  }
+
+  .startup-topbar-actions {
+    width: 100%;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .startup-authed-bar {
+    padding: 1.1rem 0.9rem 0;
+  }
+
+  .startup-welcome-banner {
+    padding: 1.15rem;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .startup-authed-controls {
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .startup-main {
+    padding: 1.5rem 0.95rem 3rem;
+  }
+
+  .startup-display-h1 {
+    font-size: 1.75rem;
+  }
+
+  .startup-hero-ctas {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .startup-idea-footer {
+    flex-wrap: wrap;
+    gap: 0.65rem;
+  }
+
+  .startup-modal-card {
+    padding: 1.15rem;
+  }
 }

@@ -125,7 +125,7 @@
 /* Ideas Grid */
 .sideas-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 1.25rem;
 }
 
@@ -1397,4 +1397,89 @@
   font-size: 0.9rem;
   line-height: 1.5;
   color: var(--color-text-main);
+}
+
+.sideas-drive-url,
+.sideas-blueprint-block p,
+.sideas-card-problem,
+.sideas-review-card p {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+@media (max-width: 640px) {
+  .sideas-page {
+    padding: 1.1rem 0.85rem 2.25rem;
+  }
+
+  .sideas-header-banner {
+    padding: 1.2rem 1rem;
+  }
+
+  .sideas-header-banner h1 {
+    font-size: 1.35rem;
+  }
+
+  .sideas-stats-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sideas-workspace-topbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .sideas-topbar-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .sideas-topbar-actions > button {
+    flex: 1 1 auto;
+  }
+
+  .sideas-hero-title {
+    font-size: 1.32rem;
+  }
+
+  .sideas-phase-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .sideas-phase-tab {
+    font-size: 0.8rem;
+    padding: 0.45rem 0.78rem;
+  }
+
+  .sideas-member-chip,
+  .sideas-drive-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.65rem;
+  }
+
+  .sideas-member-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .sideas-modal-card {
+    padding: 1.15rem;
+  }
+
+  .sideas-modal-identity {
+    align-items: flex-start;
+  }
+
+  .sideas-modal-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .sideas-edit-actions,
+  .sideas-confirm-inline {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }

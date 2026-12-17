@@ -181,6 +181,13 @@
 @media (max-width: 900px) {
   .role-shell {
     flex-direction: column;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  .role-main {
+    width: 100%;
+    min-width: 0;
   }
 
   .role-mobile-bar {
