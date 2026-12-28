@@ -5,7 +5,7 @@
 <br />
 
 <a href="https://idea-lab-hub.vercel.app" target="_blank">
-  <img src="https://readme-typing-svg.demolab.com?font=Fredoka&weight=700&size=28&duration=3000&pause=900&color=0077B6&center=true&vCenter=true&width=760&height=54&lines=Pitch+Raw+Student+Ideas+to+Real+Impact;Collaborate+in+Skill-Based+Teams+%26+Live+Chat;Get+Evaluated%2C+Mentored+%26+Backed+by+Companies" alt="Animated Tagline" />
+  <img src="https://readme-typing-svg.demolab.com?font=Fredoka&weight=700&size=28&duration=3000&pause=900&color=00B4D8&center=true&vCenter=true&width=760&height=54&lines=Pitch+Raw+Student+Ideas+to+Real+Impact;Collaborate+in+Skill-Based+Teams+%26+Live+Chat;Get+Evaluated%2C+Mentored+%26+Backed+by+Companies" alt="Animated Tagline" />
 </a>
 
 <br />
