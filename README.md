@@ -131,9 +131,9 @@ flowchart LR
 | Roll No | Team Member | USN |
 | :---: | :--- | :---: |
 | **603** | **Nithyathri N A** | `01FE25BCS324` |
+| **628** | **Sumita Pagi** | `01FE25BCS383` |
 | **613** | **Shubham Desai** | `01FE25BCS335` |
 | **620** | **Prathamesh Patil** | `01FE25BCS343` |
-| **628** | **Sumita Pagi** | `01FE25BCS383` |
 
 <br />
 
