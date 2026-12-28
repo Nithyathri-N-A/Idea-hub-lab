@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:0077b6,50:00b4d8,100:90e0ef&height=210&section=header&text=IDEA%20LAB%20HUB&fontSize=58&fontColor=ffffff&fontAlignY=38&animation=fadeIn&desc=Campus%20Innovation%2C%20Mentorship%20%26%20Investor%20Discovery%20Platform&descSize=19&descAlignY=62" width="100%" alt="Idea Lab Hub Banner" />
+<img src="./docs/header-banner.svg" width="100%" alt="Idea Lab Hub Banner" />
 
 <br />
 
@@ -143,4 +143,4 @@ flowchart LR
 
 </div>
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:90e0ef,50:00b4d8,100:0077b6&height=110&section=footer" width="100%" alt="Footer Wave" />
+<img src="./docs/footer-banner.svg" width="100%" alt="Idea Lab Hub Footer Wave" />

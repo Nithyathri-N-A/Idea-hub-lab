@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 120" width="100%" height="120" role="img" aria-label="Idea Lab Hub Footer Wave">
+  <defs>
+    <linearGradient id="footerGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0077b6" />
+      <stop offset="50%" stop-color="#00b4d8" />
+      <stop offset="100%" stop-color="#03045e" />
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="120" rx="14" fill="url(#footerGrad)" />
+
+  <path fill="#ffffff" opacity="0.14">
+    <animate
+      attributeName="d"
+      dur="6s"
+      repeatCount="indefinite"
+      values="
+        M0,40 C260,85 520,5 780,45 C980,75 1100,25 1200,45 L1200,120 L0,120 Z;
+        M0,55 C280,15 540,85 800,40 C1000,10 1120,70 1200,35 L1200,120 L0,120 Z;
+        M0,40 C260,85 520,5 780,45 C980,75 1100,25 1200,45 L1200,120 L0,120 Z
+      "
+    />
+  </path>
+
+  <text
+    x="600"
+    y="72"
+    text-anchor="middle"
+    fill="#ffffff"
+    font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif"
+    font-size="18"
+    font-weight="700"
+    letter-spacing="1.5"
+  >
+    IDEA LAB HUB • KLE TECHNOLOGICAL UNIVERSITY • CSE
+  </text>
+</svg>
