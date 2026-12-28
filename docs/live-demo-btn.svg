@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 68" width="380" height="68" role="img" aria-label="Live Demo — Open Idea Lab Hub">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 88" width="440" height="88" role="img" aria-label="Live Demo — Open Idea Lab Hub">
   <defs>
     <linearGradient id="btnGrad" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#0077b6" />
@@ -8,22 +8,22 @@
       <stop offset="100%" stop-color="#0096c7" />
     </linearGradient>
     <filter id="btnShadow" x="-10%" y="-15%" width="120%" height="140%">
-      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#0077b6" flood-opacity="0.32" />
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#0077b6" flood-opacity="0.32" />
     </filter>
   </defs>
 
-  <rect x="4" y="4" width="372" height="56" rx="28" fill="url(#btnGrad)" filter="url(#btnShadow)" />
-  <rect x="4" y="4" width="372" height="56" rx="28" fill="none" stroke="#90e0ef" stroke-width="1.5" opacity="0.7" />
+  <rect x="8" y="10" width="424" height="64" rx="32" fill="url(#btnGrad)" filter="url(#btnShadow)" />
+  <rect x="8" y="10" width="424" height="64" rx="32" fill="none" stroke="#90e0ef" stroke-width="1.5" opacity="0.75" />
 
   <text
-    x="190"
-    y="39"
+    x="220"
+    y="49"
     text-anchor="middle"
     fill="#ffffff"
     font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif"
     font-size="19"
     font-weight="800"
-    letter-spacing="1.2"
+    letter-spacing="1.4"
   >
     LIVE DEMO  •  OPEN IDEA LAB HUB ↗
   </text>

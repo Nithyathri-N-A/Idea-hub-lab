@@ -11,7 +11,7 @@
 <br />
 
 <a href="https://idea-lab-hub.vercel.app" target="_blank">
-  <img src="./docs/live-demo-btn.svg" width="380" alt="Live Demo Button" />
+  <img src="./docs/live-demo-btn.svg" width="440" alt="Live Demo Button" />
 </a>
 
 <br /><br />
