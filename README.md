@@ -11,7 +11,7 @@
 <br />
 
 <a href="https://idea-lab-hub.vercel.app" target="_blank">
-  <img src="https://img.shields.io/badge/LIVE%20DEMO-%20OPEN%20IDEA%20LAB%20HUB%20%E2%86%97-00b4d8?style=for-the-badge&logo=vercel&logoColor=white" height="44" alt="Live Demo Button" />
+  <img src="./docs/live-demo-btn.svg" width="380" alt="Live Demo Button" />
 </a>
 
 <br /><br />
